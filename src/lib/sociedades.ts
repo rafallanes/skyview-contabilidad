@@ -20,7 +20,7 @@ export const SOCIEDADES: Sociedad[] = [
     nif: "B88253216",
     tipo: "sl",
     driveRecibidas: "1_bTrQnDD6PWqNe5OQjHBW0x8yI-NTp87",
-    driveEmitidas: null,
+    driveEmitidas: "196qqwUET6VqcwE1tdojr4uB7FYbFXcB1",
     activa: true,
   },
   {
@@ -28,8 +28,8 @@ export const SOCIEDADES: Sociedad[] = [
     nombre: "Brabbo Ideas SL",
     nif: "B87569471",
     tipo: "sl",
-    driveRecibidas: null,
-    driveEmitidas: null,
+    driveRecibidas: "1bCuLsNspG46Mykom5t9iLpqacu5IvkWE",
+    driveEmitidas: "1NN_5gkUEOe1OpyrSQJA1c2unRx7E39ew",
     activa: true,
   },
   {
@@ -37,8 +37,8 @@ export const SOCIEDADES: Sociedad[] = [
     nombre: "Rafael Llanes Ontiveros (autónomo)",
     nif: "50855729S",
     tipo: "autonomo",
-    driveRecibidas: null,
-    driveEmitidas: null,
+    driveRecibidas: "1ISpfw2e3SEWjvsnBCgfY0Y5eSlCWOtz0",
+    driveEmitidas: "1a5JHcSa-_VLlQPNYd9X4CUYUgopYAvLA",
     activa: true,
   },
 ];

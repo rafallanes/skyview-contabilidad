@@ -4,7 +4,7 @@ Herramienta interna para llevar la facturación del grupo (SkyView Iberia, SkyVi
 
 ## Qué hace
 
-- **Buzón facturas@skyview.es.** Cada 15 minutos lee los correos con la etiqueta `buzon/facturas`, extrae los datos de cada PDF con Claude, guarda el PDF en la carpeta de recibidas de la sociedad del destinatario y marca el correo con `buzon/procesado`. La sociedad se decide por el NIF del receptor que figura en la factura, no por quien la envía.
+- **Buzón facturas@skyview.es.** Una vez al día, o al pulsar «Procesar ahora», lee los correos con la etiqueta `buzon/facturas`, extrae los datos de cada PDF con Claude, guarda el PDF en la carpeta de recibidas de la sociedad del destinatario y marca el correo con `buzon/procesado`. La sociedad se decide por el NIF del receptor que figura en la factura, no por quien la envía.
 - **Carpetas de Drive.** Lee los PDF que se dejen en la carpeta de recibidas de cada sociedad (y sus subcarpetas) y los registra.
 - **Emitidas.** Se importan desde el CSV de ventas (pantalla Importar). Detecta huecos, repetidos y fechas desordenadas en la numeración.
 - **Cola de revisión.** Lo que se lee con poca seguridad, no cuadra, está en otra moneda o tiene un tipo de IVA mixto se queda pendiente hasta que alguien lo confirma.
@@ -24,7 +24,7 @@ Las cifras fiscales son orientativas; los modelos definitivos los valida la gest
 4. **Refresh token.** En https://developers.google.com/oauthplayground, rueda de ajustes → *Use your own OAuth credentials* con el cliente anterior. Autoriza los scopes `https://www.googleapis.com/auth/gmail.modify` y `https://www.googleapis.com/auth/drive` con la cuenta que recibe facturas@ y es dueña de las carpetas, canjea el código y copia el *refresh token* en `GOOGLE_REFRESH_TOKEN`.
 5. **Claude.** Crea una clave en https://platform.claude.com/settings/keys y ponla en `ANTHROPIC_API_KEY`.
 6. **Secretos propios.** `AUTH_SECRET` y `CRON_SECRET`: dos cadenas aleatorias largas (`openssl rand -base64 32`).
-7. **Ingesta cada 15 minutos.** `vercel.json` la programa; en el plan Hobby de Vercel los cron solo pueden ser diarios.
+7. **Ingesta.** `vercel.json` la programa una vez al día (06:00 UTC), el máximo del plan Hobby; el botón «Procesar ahora» del Buzón la lanza al momento. Con Vercel Pro se puede pasar a cada 15 minutos (`*/15 * * * *`).
 
 Todas las variables están en `.env.example`. Ninguna va al repositorio.
 

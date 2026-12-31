@@ -20,7 +20,13 @@ export const UMBRAL_CONFIANZA = 0.8;
 
 export async function sembrarSociedades(db: Db) {
   for (const s of SOCIEDADES) {
-    await db.insert(sociedades).values(s).onConflictDoNothing();
+    await db
+      .insert(sociedades)
+      .values(s)
+      .onConflictDoUpdate({
+        target: sociedades.id,
+        set: { nombre: s.nombre, nif: s.nif, driveRecibidas: s.driveRecibidas, driveEmitidas: s.driveEmitidas },
+      });
   }
 }
 
