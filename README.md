@@ -1,36 +1,52 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# SkyView Contabilidad
 
-## Getting Started
+Herramienta interna para llevar la facturación del grupo (SkyView Iberia, SkyView Ideas, Brabbo Ideas y Rafael Llanes como autónomo) y preparar el paquete trimestral para la gestoría.
 
-First, run the development server:
+## Qué hace
+
+- **Buzón facturas@skyview.es.** Cada 15 minutos lee los correos con la etiqueta `buzon/facturas`, extrae los datos de cada PDF con Claude, guarda el PDF en la carpeta de recibidas de la sociedad del destinatario y marca el correo con `buzon/procesado`. La sociedad se decide por el NIF del receptor que figura en la factura, no por quien la envía.
+- **Carpetas de Drive.** Lee los PDF que se dejen en la carpeta de recibidas de cada sociedad (y sus subcarpetas) y los registra.
+- **Emitidas.** Se importan desde el CSV de ventas (pantalla Importar). Detecta huecos, repetidos y fechas desordenadas en la numeración.
+- **Cola de revisión.** Lo que se lee con poca seguridad, no cuadra, está en otra moneda o tiene un tipo de IVA mixto se queda pendiente hasta que alguien lo confirma.
+- **Exportar.** Excel por sociedad y trimestre con resumen de IVA y retenciones, hojas de emitidas y recibidas con enlace a cada PDF, y ZIP con los PDF.
+
+Las cifras fiscales son orientativas; los modelos definitivos los valida la gestoría. La app no emite facturas ni envía nada a la AEAT (Verifactu queda para una segunda fase).
+
+## Puesta en marcha
+
+1. **Proyecto en Vercel.** Importa este repositorio en https://vercel.com/new. El build (`vercel-build`) aplica las migraciones y carga las sociedades antes de compilar.
+2. **Base de datos.** En el proyecto: Storage → Create Database → Neon → conectar. Vercel crea `DATABASE_URL`.
+3. **Cliente de Google** en https://console.cloud.google.com/apis/credentials:
+   - Activa Gmail API y Google Drive API.
+   - Pantalla de consentimiento de tipo *Internal*.
+   - Credencial *OAuth client ID* de tipo *Web application* con estas URI de redirección: `https://<dominio-de-la-app>/api/auth/callback/google` y `https://developers.google.com/oauthplayground`.
+   - Usa el mismo ID y secreto en `AUTH_GOOGLE_ID`/`AUTH_GOOGLE_SECRET` y en `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`.
+4. **Refresh token.** En https://developers.google.com/oauthplayground, rueda de ajustes → *Use your own OAuth credentials* con el cliente anterior. Autoriza los scopes `https://www.googleapis.com/auth/gmail.modify` y `https://www.googleapis.com/auth/drive` con la cuenta que recibe facturas@ y es dueña de las carpetas, canjea el código y copia el *refresh token* en `GOOGLE_REFRESH_TOKEN`.
+5. **Claude.** Crea una clave en https://platform.claude.com/settings/keys y ponla en `ANTHROPIC_API_KEY`.
+6. **Secretos propios.** `AUTH_SECRET` y `CRON_SECRET`: dos cadenas aleatorias largas (`openssl rand -base64 32`).
+7. **Ingesta cada 15 minutos.** `vercel.json` la programa; en el plan Hobby de Vercel los cron solo pueden ser diarios.
+
+Todas las variables están en `.env.example`. Ninguna va al repositorio.
+
+## Desarrollo
 
 ```bash
+npm install
+cp .env.example .env.local   # y rellénalo
+npm run db:setup             # migraciones + sociedades
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm test                     # pruebas (usa PGlite, no necesita base de datos)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Antes de cada push: `npx tsc --noEmit`, `npm test`, `npm run lint` y `npm run build`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Importar un CSV de emitidas desde la terminal: `npx tsx scripts/importar-csv.mts iberia ventas_2026.csv`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Estructura
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `src/db/schema.ts`: tablas (sociedades, facturas, buzón, archivos de Drive, anomalías). Importes en céntimos.
+- `src/lib/extraccion.ts`: lectura de PDF con Claude y salida estructurada.
+- `src/lib/reglas.ts`: NIF, sociedad del destinatario, operaciones intragrupo, inversión del sujeto pasivo, cuadre y numeración.
+- `src/lib/ingest/`: buzón de Gmail y carpetas de Drive.
+- `src/lib/exportar.ts`: Excel y ZIP para la gestoría.
+- `src/lib/sociedades.ts`: NIF y carpetas de Drive de cada sociedad.

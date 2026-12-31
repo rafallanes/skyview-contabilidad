@@ -1,103 +1,92 @@
-import Image from "next/image";
+import Link from "next/link";
+import { listarFacturas, trimestreActual, anomaliasPendientes } from "@/lib/consultas";
+import { resumir } from "@/lib/resumen";
+import { SOCIEDADES } from "@/lib/sociedades";
+import { Cabecera, Importe } from "@/components/ui";
 
-export default function Home() {
+export const dynamic = "force-dynamic";
+
+const TIPOS_ANOMALIA = { duplicado: "Duplicado", numeracion: "Numeración", nif: "NIF", sin_pdf: "Sin PDF", cuadre: "Cuadre" } as const;
+
+export default async function Inicio({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
+  const sp = await searchParams;
+  const actual = trimestreActual();
+  const anio = Number(sp.anio) || actual.anio;
+  const t = Number(sp.t) || actual.t;
+  const [fs, anom] = await Promise.all([listarFacturas({ anio, t }), anomaliasPendientes()]);
+  const porSoc = SOCIEDADES.map((s) => ({ s, r: resumir(fs.filter((f) => f.sociedadId === s.id)) }));
+  const revisar = fs.filter((f) => f.revisar).length;
+
   return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+    <>
+      <Cabecera eyebrow={`${t}T ${anio}`} titulo="Situación del trimestre.">
+        <form className="flex gap-2">
+          <select name="t" defaultValue={t} className="sv-input">
+            {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}T</option>)}
+          </select>
+          <input name="anio" defaultValue={anio} className="sv-input w-24" inputMode="numeric" />
+          <button className="sv-btn sv-btn-secondary">Ver</button>
+        </form>
+      </Cabecera>
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
-        </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+      {revisar > 0 && (
+        <p className="mb-6 rounded-md border border-onyx p-4">
+          <span className="font-medium">{revisar === 1 ? "1 factura pendiente" : `${revisar} facturas pendientes`} de revisar</span> en este trimestre.{" "}
+          <Link className="sv-link" href="/revisar">Revisarlas</Link>
+        </p>
+      )}
+
+      <div className="grid gap-4 md:grid-cols-2">
+        {porSoc.map(({ s, r }) => (
+          <section key={s.id} className="sv-card">
+            <div className="mb-4 flex items-baseline justify-between">
+              <h2 className="sv-h3">{s.nombre}</h2>
+              <span className="sv-num text-fg-secondary">{s.nif}</span>
+            </div>
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
+              <Dato label={`Emitido · ${r.emitidas}`} c={r.baseEmitida + r.exentoEmitido} />
+              <Dato label={`Recibido · ${r.recibidas}`} c={r.baseRecibida} />
+              <Dato label="IVA repercutido" c={r.ivaRepercutido} />
+              <Dato label="IVA soportado" c={r.ivaSoportado} />
+              <Dato label="Resultado IVA (orientativo)" c={r.ivaResultado} destacado />
+              <Dato label="Retenciones practicadas" c={r.retencionesPracticadas} />
+            </dl>
+            <div className="mt-5 flex gap-4 text-[13px]">
+              <Link className="sv-link" href={`/facturas?dir=emitida&soc=${s.id}&anio=${anio}&t=${t}`}>Emitidas</Link>
+              <Link className="sv-link" href={`/facturas?dir=recibida&soc=${s.id}&anio=${anio}&t=${t}`}>Recibidas</Link>
+              <a className="sv-link" href={`/api/exportar?soc=${s.id}&anio=${anio}&t=${t}`}>Excel del trimestre</a>
+            </div>
+          </section>
+        ))}
+      </div>
+
+      <section className="mt-10">
+        <h2 className="sv-h3 mb-3">Anomalías pendientes</h2>
+        {anom.length === 0 ? (
+          <p className="text-fg-secondary">Sin anomalías.</p>
+        ) : (
+          <ul className="divide-y divide-graphite-40 border-y border-graphite-40">
+            {anom.map((a) => (
+              <li key={a.id} className="flex gap-4 py-2">
+                <span className="sv-eyebrow w-28 shrink-0 pt-0.5">{TIPOS_ANOMALIA[a.tipo]}</span>
+                <span>{a.detalle}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <p className="mt-10 text-[12px] text-fg-secondary">
+        Cifras orientativas a partir de las facturas registradas. Los modelos definitivos los valida la gestoría.
+      </p>
+    </>
+  );
+}
+
+function Dato({ label, c, destacado }: { label: string; c: number; destacado?: boolean }) {
+  return (
+    <div>
+      <dt className="sv-eyebrow">{label}</dt>
+      <dd className={destacado ? "text-[16px] font-semibold" : ""}><Importe c={c} /></dd>
     </div>
   );
 }
