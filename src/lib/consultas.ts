@@ -7,7 +7,7 @@ export function trimestreActual(hoy = new Date()) {
   return { anio: hoy.getFullYear(), t: Math.floor(hoy.getMonth() / 3) + 1 };
 }
 
-export async function listarFacturas(f: { dir?: string; soc?: string; anio?: number; t?: number; revisar?: boolean }) {
+export async function listarFacturas(f: { dir?: string; soc?: string; anio?: number; t?: number; revisar?: boolean; gestoria?: boolean }) {
   const c: SQL[] = [];
   if (f.dir === "emitida" || f.dir === "recibida") c.push(eq(facturas.direccion, f.dir));
   if (f.soc) c.push(eq(facturas.sociedadId, f.soc));
@@ -18,6 +18,7 @@ export async function listarFacturas(f: { dir?: string; soc?: string; anio?: num
     c.push(gte(facturas.fecha, `${f.anio}-01-01`), lte(facturas.fecha, `${f.anio}-12-31`));
   }
   if (f.revisar) c.push(eq(facturas.revisar, true));
+  if (f.gestoria) c.push(eq(facturas.gestoria, true));
   return db().select().from(facturas).where(and(...c)).orderBy(desc(facturas.fecha), desc(facturas.numero)).limit(1000);
 }
 

@@ -60,6 +60,8 @@ export const facturas = pgTable(
     driveFileId: text("drive_file_id"),
     pdfSha256: text("pdf_sha256"),
     revisar: boolean("revisar").notNull().default(false),
+    /** Pendiente de que la gestoría la revise; sigue contando en los totales. */
+    gestoria: boolean("gestoria").notNull().default(false),
     confianza: real("confianza"),
     notas: text("notas"),
     creadaEn: timestamp("creada_en", { withTimezone: true }).notNull().defaultNow(),
@@ -113,3 +115,18 @@ export const archivosDrive = pgTable("archivos_drive", {
 export type Sociedad = typeof sociedades.$inferSelect;
 export type Factura = typeof facturas.$inferSelect;
 export type NuevaFactura = typeof facturas.$inferInsert;
+
+/** Historial de cada factura: comentarios y decisiones de revisión, con autor y fecha. */
+export const comentarios = pgTable(
+  "comentarios",
+  {
+    id: serial("id").primaryKey(),
+    facturaId: integer("factura_id").notNull().references(() => facturas.id, { onDelete: "cascade" }),
+    autor: text("autor").notNull(),
+    accion: text("accion", { enum: ["comentario", "confirmada", "gestoria", "resuelta_gestoria", "descartada"] }).notNull(),
+    texto: text("texto"),
+    creadoEn: timestamp("creado_en", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("comentarios_factura").on(t.facturaId)],
+);
+export type Comentario = typeof comentarios.$inferSelect;

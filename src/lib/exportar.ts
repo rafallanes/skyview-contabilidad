@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import JSZip from "jszip";
-import { and, asc, eq, gte, lte } from "drizzle-orm";
-import { facturas, sociedades, type Factura } from "@/db/schema";
+import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
+import { comentarios, facturas, sociedades, type Factura } from "@/db/schema";
 import type { Db } from "./repositorio";
 import { resumir, rangoTrimestre } from "./resumen";
 import { urlDrive, drive } from "./google";
@@ -58,6 +58,52 @@ function hoja(wb: ExcelJS.Workbook, nombre: string, fs: Factura[]) {
   }
 }
 
+const ACCIONES: Record<string, string> = {
+  comentario: "Comentario",
+  confirmada: "Confirmada",
+  gestoria: "Enviada a la gestoría",
+  resuelta_gestoria: "Resuelta",
+  descartada: "Descartada",
+};
+
+/** Facturas pendientes de la gestoría o con comentarios, con su historial completo. */
+async function hojaConsultas(db: Db, wb: ExcelJS.Workbook, fs: Factura[]) {
+  const ids = fs.map((f) => f.id);
+  const cs = ids.length
+    ? await db.select().from(comentarios).where(inArray(comentarios.facturaId, ids)).orderBy(asc(comentarios.creadoEn))
+    : [];
+  const filas = fs.filter((f) => f.gestoria || cs.some((c) => c.facturaId === f.id));
+  const ws = wb.addWorksheet("Consultas gestoría", { views: [{ state: "frozen", ySplit: 1 }] });
+  ws.columns = [
+    { header: "Estado", key: "estado", width: 14 },
+    { header: "Tipo", key: "dir", width: 10 },
+    { header: "Número", key: "numero", width: 16 },
+    { header: "Fecha", key: "fecha", width: 12 },
+    { header: "Tercero", key: "tercero", width: 32 },
+    { header: "Total", key: "total", width: 13, style: { numFmt: EUR } },
+    { header: "Historial (fecha · autor · acción: comentario)", key: "hist", width: 90 },
+    { header: "PDF", key: "pdf", width: 10 },
+  ];
+  ws.getRow(1).font = { bold: true };
+  for (const f of filas) {
+    const hist = cs
+      .filter((c) => c.facturaId === f.id)
+      .map((c) => `${c.creadoEn.toISOString().slice(0, 16).replace("T", " ")} · ${c.autor} · ${ACCIONES[c.accion] ?? c.accion}${c.texto ? `: ${c.texto}` : ""}`)
+      .join("\n");
+    const row = ws.addRow({
+      estado: f.gestoria ? "Pendiente" : f.estadoPago === "anulada" ? "Descartada" : "Revisada",
+      dir: f.direccion,
+      numero: f.numero,
+      fecha: f.fecha,
+      tercero: f.terceroNombre,
+      total: f.total / 100,
+      hist,
+      pdf: f.driveFileId ? { text: "Ver", hyperlink: urlDrive(f.driveFileId) } : "",
+    });
+    row.getCell("hist").alignment = { wrapText: true, vertical: "top" };
+  }
+}
+
 export async function excelTrimestre(db: Db, sociedadId: string, anio: number, t: number) {
   const [soc] = await db.select().from(sociedades).where(eq(sociedades.id, sociedadId));
   const fs = await facturasDelTrimestre(db, sociedadId, anio, t);
@@ -85,6 +131,7 @@ export async function excelTrimestre(db: Db, sociedadId: string, anio: number, t
   res.addRow(["Cifras orientativas generadas automáticamente; la gestoría valida el modelo definitivo."]).font = { italic: true };
   hoja(wb, "Emitidas", fs.filter((f) => f.direccion === "emitida"));
   hoja(wb, "Recibidas", fs.filter((f) => f.direccion === "recibida"));
+  await hojaConsultas(db, wb, fs);
   return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), facturas: fs, sociedad: soc };
 }
 
