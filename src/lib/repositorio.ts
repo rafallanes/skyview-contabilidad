@@ -61,6 +61,7 @@ export function aFactura(
   const dudas: string[] = [];
   if (x.dudas) dudas.push(x.dudas);
   if (!cuadra(importes)) dudas.push("Base + IVA − retención no coincide con el total.");
+  if (x.tipo === "proforma") dudas.push("Es una proforma: no es factura fiscal y no cuenta para el IVA.");
   if (x.moneda && x.moneda !== "EUR") dudas.push(`Factura en ${x.moneda}: revisar el cambio a euros.`);
 
   return {

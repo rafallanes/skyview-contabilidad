@@ -19,13 +19,14 @@ export type Resumen = {
  * Resumen fiscal orientativo. En inversión del sujeto pasivo el IVA se autorrepercute
  * y se soporta a la vez (efecto neutro), al tipo general del 21 %.
  */
-export function resumir(fs: Pick<Factura, "direccion" | "base" | "cuotaIva" | "exenta" | "retencion" | "inversionSujetoPasivo" | "revisar" | "estadoPago">[]): Resumen {
+export function resumir(fs: (Pick<Factura, "direccion" | "base" | "cuotaIva" | "exenta" | "retencion" | "inversionSujetoPasivo" | "revisar" | "estadoPago"> & Partial<Pick<Factura, "tipo">>)[]): Resumen {
   const r: Resumen = {
     emitidas: 0, recibidas: 0, baseEmitida: 0, ivaRepercutido: 0, exentoEmitido: 0, baseRecibida: 0,
     ivaSoportado: 0, ivaAutorepercutidoISP: 0, retencionesSoportadas: 0, retencionesPracticadas: 0, ivaResultado: 0, revisar: 0,
   };
   for (const f of fs) {
-    if (f.estadoPago === "anulada") continue;
+    // Las anuladas y las proformas no tienen efecto fiscal.
+    if (f.estadoPago === "anulada" || f.tipo === "proforma") continue;
     if (f.revisar) r.revisar++;
     if (f.direccion === "emitida") {
       r.emitidas++;

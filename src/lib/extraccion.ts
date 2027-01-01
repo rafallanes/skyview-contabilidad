@@ -35,6 +35,9 @@ Reglas:
 - Importes en la moneda de la factura, con punto decimal. La retención va en positivo.
 - Una rectificativa con importes negativos se devuelve con importes negativos.
 - Si un dato no aparece, usa cadena vacía o 0 y explícalo en "dudas"; no lo inventes.
+- Pedidos, presupuestos, albaranes, recibos de pago sin datos fiscales o notificaciones: es_factura = false.
+- Una factura proforma es tipo "proforma" (no tiene valor fiscal).
+- Si el PDF contiene varias facturas, extrae la primera e indica en "dudas" cuántas hay y sus números.
 - Baja la confianza si el documento está escaneado con mala calidad, faltan datos o los importes no cuadran.`;
 
 let _client: Anthropic | undefined;

@@ -13,6 +13,7 @@ describe("resumen fiscal", () => {
       f({ direccion: "recibida", base: 10000, cuotaIva: 2100 }),
       f({ direccion: "recibida", base: 24612, inversionSujetoPasivo: true }),
       f({ base: 50000, cuotaIva: 10500, estadoPago: "anulada" }),
+      f({ direccion: "recibida", base: 30000, cuotaIva: 6300, tipo: "proforma" }),
     ]);
     expect(r.ivaRepercutido).toBe(21000);
     expect(r.ivaAutorepercutidoISP).toBe(5169);
