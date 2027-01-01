@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import type { Db } from "@/lib/repositorio";
@@ -8,7 +9,10 @@ export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
-  if (req.headers.get("authorization") !== `Bearer ${process.env.CRON_SECRET}` || !process.env.CRON_SECRET) {
+  const secreto = process.env.CRON_SECRET;
+  const recibido = Buffer.from(req.headers.get("authorization") ?? "");
+  const esperado = Buffer.from(`Bearer ${secreto}`);
+  if (!secreto || recibido.length !== esperado.length || !timingSafeEqual(recibido, esperado)) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
   const d = db() as unknown as Db;

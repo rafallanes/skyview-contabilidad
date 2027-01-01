@@ -2,40 +2,89 @@ import Link from "next/link";
 import Form from "next/form";
 import { BotonEnvio } from "@/components/BotonEnvio";
 import { EnlaceDescarga } from "@/components/EnlaceDescarga";
-import { listarFacturas, trimestreADeclarar, anomaliasPendientes } from "@/lib/consultas";
+import {
+  LIMITE_LISTA,
+  listarFacturas,
+  periodoDeUrl,
+  trimestreADeclarar,
+  anomaliasPendientes,
+} from "@/lib/consultas";
 import { resumir } from "@/lib/resumen";
 import { SOCIEDADES } from "@/lib/sociedades";
-import { Cabecera, Importe } from "@/components/ui";
+import { AvisoTope, Cabecera, Importe } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
-const TIPOS_ANOMALIA = { duplicado: "Duplicado", numeracion: "Numeración", nif: "NIF", sin_pdf: "Sin PDF", cuadre: "Cuadre" } as const;
+const TIPOS_ANOMALIA = {
+  duplicado: "Duplicado",
+  numeracion: "Numeración",
+  nif: "NIF",
+  sin_pdf: "Sin PDF",
+  cuadre: "Cuadre",
+} as const;
 
-export default async function Inicio({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
+export default async function Inicio({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string>>;
+}) {
   const sp = await searchParams;
   const actual = trimestreADeclarar();
-  const anio = Number(sp.anio) || actual.anio;
-  const t = Number(sp.t) || actual.t;
-  const [fs, anom] = await Promise.all([listarFacturas({ anio, t }), anomaliasPendientes()]);
-  const porSoc = SOCIEDADES.map((s) => ({ s, r: resumir(fs.filter((f) => f.sociedadId === s.id)) }));
+  const periodo = periodoDeUrl(sp, actual);
+  const anio = periodo.anio;
+  const t = periodo.t ?? actual.t;
+  const [fs, anom] = await Promise.all([
+    listarFacturas({ anio, t }),
+    anomaliasPendientes(),
+  ]);
+  const porSoc = SOCIEDADES.map((s) => ({
+    s,
+    r: resumir(fs.filter((f) => f.sociedadId === s.id)),
+  }));
   const revisar = fs.filter((f) => f.revisar).length;
 
   return (
     <>
       <Cabecera eyebrow={`${t}T ${anio}`} titulo="Situación del trimestre.">
-        <Form action="/" className="flex gap-2">
-          <select name="t" defaultValue={t} className="sv-input">
-            {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}T</option>)}
+        <Form action="/" className="flex flex-wrap gap-2">
+          <select
+            name="t"
+            defaultValue={t}
+            className="sv-input"
+            aria-label="Trimestre"
+          >
+            {[1, 2, 3, 4].map((n) => (
+              <option key={n} value={n}>
+                {n}T
+              </option>
+            ))}
           </select>
-          <input name="anio" defaultValue={anio} className="sv-input w-24" inputMode="numeric" />
-          <BotonEnvio enCurso="Cargando…" className="sv-btn sv-btn-secondary">Ver</BotonEnvio>
+          <input
+            name="anio"
+            defaultValue={anio}
+            className="sv-input w-24"
+            inputMode="numeric"
+            aria-label="Año"
+          />
+          <BotonEnvio enCurso="Cargando…" className="sv-btn sv-btn-secondary">
+            Ver
+          </BotonEnvio>
         </Form>
       </Cabecera>
 
+      <AvisoTope n={fs.length} tope={LIMITE_LISTA} />
       {revisar > 0 && (
         <p className="mb-6 rounded-md border border-onyx p-4">
-          <span className="font-medium">{revisar === 1 ? "1 factura pendiente" : `${revisar} facturas pendientes`} de revisar</span> en este trimestre.{" "}
-          <Link className="sv-link" href="/revisar">Revisarlas</Link>
+          <span className="font-medium">
+            {revisar === 1
+              ? "1 factura pendiente"
+              : `${revisar} facturas pendientes`}{" "}
+            de revisar
+          </span>{" "}
+          en este trimestre.{" "}
+          <Link className="sv-link" href="/revisar">
+            Revisarlas
+          </Link>
         </p>
       )}
 
@@ -47,17 +96,48 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<R
               <span className="sv-num text-fg-secondary">{s.nif}</span>
             </div>
             <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
-              <Dato label={`Emitido · ${r.emitidas}`} c={r.baseEmitida + r.exentoEmitido} />
+              <Dato
+                label={`Emitido · ${r.emitidas}`}
+                c={r.baseEmitida + r.exentoEmitido}
+              />
               <Dato label={`Recibido · ${r.recibidas}`} c={r.baseRecibida} />
               <Dato label="IVA repercutido" c={r.ivaRepercutido} />
               <Dato label="IVA soportado" c={r.ivaSoportado} />
-              <Dato label="Resultado IVA (orientativo)" c={r.ivaResultado} destacado />
-              <Dato label="Retenciones practicadas" c={r.retencionesPracticadas} />
+              <Dato
+                label="Resultado IVA (orientativo)"
+                c={r.ivaResultado}
+                destacado
+              />
+              <Dato
+                label="Retenciones practicadas"
+                c={r.retencionesPracticadas}
+              />
             </dl>
-            <div className="mt-5 flex gap-4 text-[13px]">
-              <Link className="sv-link" href={`/facturas?dir=emitida&soc=${s.id}&anio=${anio}&t=${t}`}>Emitidas</Link>
-              <Link className="sv-link" href={`/facturas?dir=recibida&soc=${s.id}&anio=${anio}&t=${t}`}>Recibidas</Link>
-              <EnlaceDescarga url={`/api/exportar?soc=${s.id}&anio=${anio}&t=${t}`}>Excel del trimestre</EnlaceDescarga>
+            {r.otraMoneda > 0 && (
+              <p className="mt-4 mb-0 text-[13px] text-fg-secondary">
+                {r.otraMoneda === 1 ? "1 factura" : `${r.otraMoneda} facturas`}{" "}
+                en otra moneda sin sumar: pasa el importe a euros en la
+                revisión.
+              </p>
+            )}
+            <div className="mt-5 flex flex-wrap gap-4 text-[13px]">
+              <Link
+                className="sv-link"
+                href={`/facturas?dir=emitida&soc=${s.id}&anio=${anio}&t=${t}`}
+              >
+                Emitidas
+              </Link>
+              <Link
+                className="sv-link"
+                href={`/facturas?dir=recibida&soc=${s.id}&anio=${anio}&t=${t}`}
+              >
+                Recibidas
+              </Link>
+              <EnlaceDescarga
+                url={`/api/exportar?soc=${s.id}&anio=${anio}&t=${t}`}
+              >
+                Excel del trimestre
+              </EnlaceDescarga>
             </div>
           </section>
         ))}
@@ -71,7 +151,9 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<R
           <ul className="divide-y divide-graphite-40 border-y border-graphite-40">
             {anom.map((a) => (
               <li key={a.id} className="flex gap-4 py-2">
-                <span className="sv-eyebrow w-28 shrink-0 pt-0.5">{TIPOS_ANOMALIA[a.tipo]}</span>
+                <span className="sv-eyebrow w-28 shrink-0 pt-0.5">
+                  {TIPOS_ANOMALIA[a.tipo]}
+                </span>
                 <span>{a.detalle}</span>
               </li>
             ))}
@@ -79,17 +161,28 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<R
         )}
       </section>
       <p className="mt-10 text-[12px] text-fg-secondary">
-        Cifras orientativas a partir de las facturas registradas. Los modelos definitivos los valida la gestoría.
+        Cifras orientativas a partir de las facturas registradas. Los modelos
+        definitivos los valida la gestoría.
       </p>
     </>
   );
 }
 
-function Dato({ label, c, destacado }: { label: string; c: number; destacado?: boolean }) {
+function Dato({
+  label,
+  c,
+  destacado,
+}: {
+  label: string;
+  c: number;
+  destacado?: boolean;
+}) {
   return (
     <div>
       <dt className="sv-eyebrow">{label}</dt>
-      <dd className={destacado ? "text-[16px] font-semibold" : ""}><Importe c={c} /></dd>
+      <dd className={destacado ? "text-[16px] font-semibold" : ""}>
+        <Importe c={c} />
+      </dd>
     </div>
   );
 }

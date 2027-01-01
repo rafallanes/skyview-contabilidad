@@ -28,6 +28,15 @@ export function Procesador({ inicial }: { inicial: Pend | null }) {
   const [error, setError] = useState("");
   const parar = useRef(false);
 
+  // Si se sale de la página a mitad, el bucle se detiene tras la tanda en curso: así no queda
+  // un proceso invisible que choque con otro al volver a pulsar.
+  useEffect(
+    () => () => {
+      parar.current = true;
+    },
+    [],
+  );
+
   // Aviso si se cierra la pestaña a mitad.
   useEffect(() => {
     if (fase !== "procesando") return;
@@ -48,7 +57,18 @@ export function Procesador({ inicial }: { inicial: Pend | null }) {
     let vacios = 0;
     const fallidos: string[] = [];
     while (!parar.current) {
-      const r = await procesarLote(fallidos);
+      let r: Awaited<ReturnType<typeof procesarLote>>;
+      try {
+        r = await procesarLote(fallidos);
+      } catch {
+        // La llamada no ha llegado a responder (red, tiempo agotado, nueva versión desplegada).
+        r = {
+          items: [],
+          pendientes: pend ?? { correos: 0, pdfs: 0 },
+          error:
+            "Se ha perdido la conexión con el servidor. Lo ya leído está guardado: recarga la página y vuelve a pulsar «Procesar ahora».",
+        };
+      }
       if (r.error) {
         setError(r.error);
         setFase("error");
@@ -191,7 +211,10 @@ export function Procesador({ inicial }: { inicial: Pend | null }) {
       {log.length > 0 && (
         <ul className="mt-4 mb-0 max-h-72 list-none overflow-y-auto p-0 text-[13px]">
           {log.map((i, k) => (
-            <li key={k} className="flex gap-3 border-b border-graphite-40 py-2">
+            <li
+              key={`${log.length - k}`}
+              className="flex gap-3 border-b border-graphite-40 py-2"
+            >
               <span
                 className={`w-36 shrink-0 ${i.resultado === "error" || i.resultado === "a revisar" ? "font-medium text-onyx" : "text-fg-secondary"}`}
               >

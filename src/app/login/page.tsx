@@ -2,7 +2,7 @@ import { signIn } from "@/auth";
 import { BotonEnvio } from "@/components/BotonEnvio";
 
 const ERRORES: Record<string, string> = {
-  AccessDenied: "Solo pueden entrar cuentas @skyview.es. Elige esa cuenta en Google.",
+  AccessDenied: "Esta cuenta no tiene acceso a la contabilidad. Entra con tu cuenta de skyview.es o pide acceso a Rafa.",
   Configuration: "El acceso con Google no está bien configurado. Avisa a quien mantiene la app.",
 };
 

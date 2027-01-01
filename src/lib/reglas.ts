@@ -8,6 +8,13 @@ export function normalizarNif(nif: string | null | undefined): string | null {
   return n || null;
 }
 
+/** Fecha real en formato AAAA-MM-DD (rechaza "2026-02-30" o cadenas vacías). */
+export function esFechaISO(s: string | null | undefined): s is string {
+  if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+
 export function sociedadPorNif(nif: string | null | undefined) {
   const n = normalizarNif(nif);
   if (!n) return undefined;
@@ -23,7 +30,10 @@ export function sociedadDeRecibida(nifDestinatario: string | null | undefined) {
 }
 
 /** Una factura es entre sociedades del grupo si emisor y receptor son ambos nuestros. */
-export function esIntragrupo(nifEmisor: string | null | undefined, nifReceptor: string | null | undefined) {
+export function esIntragrupo(
+  nifEmisor: string | null | undefined,
+  nifReceptor: string | null | undefined,
+) {
   const a = sociedadPorNif(nifEmisor);
   const b = sociedadPorNif(nifReceptor);
   return a && b && a.id !== b.id ? { emisor: a.id, receptor: b.id } : null;
@@ -33,12 +43,21 @@ export function esIntragrupo(nifEmisor: string | null | undefined, nifReceptor: 
  * Inversión del sujeto pasivo en servicios recibidos: proveedor fuera de España
  * que no repercute IVA español (Workana, Spaceship, etc.).
  */
-export function esInversionSujetoPasivo(paisProveedor: string, cuotaIvaCentimos: number) {
+export function esInversionSujetoPasivo(
+  paisProveedor: string,
+  cuotaIvaCentimos: number,
+) {
   return paisProveedor.toUpperCase() !== "ES" && cuotaIvaCentimos === 0;
 }
 
 /** Comprueba que base + IVA − retención ≈ total (tolerancia de 2 céntimos por redondeos). */
-export function cuadra(f: { base: number; cuotaIva: number; exenta: number; retencion: number; total: number }) {
+export function cuadra(f: {
+  base: number;
+  cuotaIva: number;
+  exenta: number;
+  retencion: number;
+  total: number;
+}) {
   return Math.abs(f.base + f.cuotaIva + f.exenta - f.retencion - f.total) <= 2;
 }
 

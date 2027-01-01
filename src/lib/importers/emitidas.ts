@@ -1,7 +1,8 @@
 import { aCentimos, fechaISO } from "../importes";
 import { normalizarNif, cuadra } from "../reglas";
 import { registrar, recalcularAnomalias, type Db } from "../repositorio";
-import type { NuevaFactura } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { facturas, type NuevaFactura } from "@/db/schema";
 import { parseCsv } from "./csv";
 
 /**
@@ -43,15 +44,34 @@ export function filaAFactura(r: Record<string, string>, sociedadId: string): Nue
   };
 }
 
+/** Campos que Facturel puede corregir después de la primera importación. */
+const CAMPOS = ["fecha", "terceroNombre", "concepto", "base", "tipoIva", "cuotaIva", "exenta", "retencion", "total", "rectificaA"] as const;
+
+// La base de datos devuelve el tipo de IVA como "21.00": se compara como número.
+const norm = (k: string, v: unknown) => (k === "tipoIva" && v != null ? String(Number(v)) : String(v ?? ""));
+
 export async function importarEmitidasCsv(db: Db, csv: string, sociedadId: string) {
-  const res = { creadas: 0, duplicadas: 0, errores: [] as string[] };
+  const res = { creadas: 0, duplicadas: 0, actualizadas: 0, errores: [] as string[] };
   for (const r of parseCsv(csv)) {
     try {
-      const out = await registrar(db, filaAFactura(r, sociedadId));
+      const nueva = filaAFactura(r, sociedadId);
+      const out = await registrar(db, nueva);
       if (out.estado === "creada") res.creadas++;
-      else if (out.estado === "duplicada") res.duplicadas++;
+      else if (out.estado === "duplicada") {
+        // Si la factura cambió en Facturel (importes, fecha…), se actualiza aquí: si no, la app
+        // se queda con la primera versión y deja de cuadrar con el facturador.
+        const [vieja] = await db.select().from(facturas).where(eq(facturas.id, out.id));
+        const cambios = vieja?.origen === "facturel" ? CAMPOS.filter((k) => norm(k, vieja[k]) !== norm(k, nueva[k])) : [];
+        if (cambios.length) {
+          await db
+            .update(facturas)
+            .set(Object.fromEntries(cambios.map((k) => [k, nueva[k]])))
+            .where(eq(facturas.id, out.id));
+          res.actualizadas++;
+        } else res.duplicadas++;
+      }
     } catch (e) {
-      res.errores.push(`${r.numero}: ${(e as Error).message}`);
+      res.errores.push(`${r.numero ?? "(sin número)"}: ${(e as Error).message}`);
     }
   }
   await recalcularAnomalias(db, sociedadId);

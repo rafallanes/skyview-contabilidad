@@ -5,7 +5,13 @@ import { avisar } from "./Avisos";
 import { descargar } from "./descarga";
 
 /** Enlace que descarga un archivo de la API y avisa mientras se prepara y al terminar. */
-export function EnlaceDescarga({ url, children }: { url: string; children: React.ReactNode }) {
+export function EnlaceDescarga({
+  url,
+  children,
+}: {
+  url: string;
+  children: React.ReactNode;
+}) {
   const [enCurso, setEnCurso] = useState(false);
   return (
     <button

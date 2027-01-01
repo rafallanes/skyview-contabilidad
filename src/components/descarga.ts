@@ -7,12 +7,19 @@ export async function descargar(url: string): Promise<string> {
     const j = await res.json().catch(() => null);
     throw new Error(j?.error ?? `El servidor respondió ${res.status}.`);
   }
-  const nombre = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? "descarga";
-  const blob = await res.blob();
+  const nombre =
+    /filename="([^"]+)"/.exec(
+      res.headers.get("content-disposition") ?? "",
+    )?.[1] ?? "descarga";
+  guardar(await res.blob(), nombre);
+  return nombre;
+}
+
+/** Ofrece un archivo generado en el navegador como descarga. */
+export function guardar(blob: Blob, nombre: string) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = nombre;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-  return nombre;
 }

@@ -4,6 +4,7 @@ import { archivosDrive, facturas, sociedades } from "@/db/schema";
 import { drive } from "../google";
 import { extraerFactura } from "../extraccion";
 import { registrarExtraida, type Db } from "../repositorio";
+import { MAX_INTENTOS, anotarFallo, liberar, reservar } from "./intentos";
 
 /** Una línea del registro que ve el usuario mientras se procesa. */
 export type ItemIngesta = {
@@ -57,7 +58,10 @@ export async function pdfsPendientes(db: Db): Promise<Pdf[]> {
   const out: Pdf[] = [];
   for (const s of socs) {
     const carpetas = [s.driveRecibidas!];
+    const recorridas = new Set<string>();
     for (let c = carpetas.shift(); c; c = carpetas.shift()) {
+      if (recorridas.has(c)) continue;
+      recorridas.add(c);
       let pageToken: string | undefined;
       do {
         const { data } = await d.files.list({
@@ -185,18 +189,40 @@ export async function ingestarDrive(
         cola.unshift(f);
         return;
       }
+      // Si otro proceso (el cron, otra pestaña) ya lo está leyendo, se salta.
+      const clave = `drive:${f.id}`;
+      const intento = await reservar(db, clave);
+      if (intento === null) continue;
       r.revisados++;
       try {
         await leerUno(db, f, r);
+        await liberar(db, clave);
       } catch (e) {
-        // No se marca como visto: se reintenta en la siguiente pasada.
-        r.errores.push(`${f.nombre}: ${(e as Error).message}`);
+        const msg = (e as Error).message.slice(0, 300);
+        const agotado = intento >= MAX_INTENTOS;
+        if (agotado) {
+          // Tras varios fallos se deja de reintentar (y de pagar la lectura): queda visible en el Buzón.
+          await db
+            .insert(archivosDrive)
+            .values({
+              driveFileId: f.id,
+              sociedadId: f.sociedadId,
+              nombre: f.nombre,
+              estado: "error",
+              detalle: msg,
+            })
+            .onConflictDoNothing();
+          await liberar(db, clave);
+        } else await anotarFallo(db, clave, msg);
+        r.errores.push(`${f.nombre}: ${msg}`);
         r.items.push({
           id: f.id,
           origen: "drive",
           nombre: f.nombre,
           resultado: "error",
-          detalle: (e as Error).message.slice(0, 200),
+          detalle: agotado
+            ? `${msg} Tras ${MAX_INTENTOS} intentos no se reintenta solo.`
+            : msg,
         });
       }
     }

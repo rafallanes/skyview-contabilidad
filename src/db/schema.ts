@@ -130,3 +130,14 @@ export const comentarios = pgTable(
   (t) => [index("comentarios_factura").on(t.facturaId)],
 );
 export type Comentario = typeof comentarios.$inferSelect;
+
+/**
+ * Control de lectura de cada PDF o correo: evita que dos procesos lean el mismo a la vez
+ * y limita los reintentos de los que fallan siempre. La clave es "drive:<id>" o "correo:<id>".
+ */
+export const ingestaIntentos = pgTable("ingesta_intentos", {
+  clave: text("clave").primaryKey(),
+  intentos: integer("intentos").notNull().default(0),
+  error: text("error"),
+  enCursoHasta: timestamp("en_curso_hasta", { withTimezone: true }).notNull().defaultNow(),
+});

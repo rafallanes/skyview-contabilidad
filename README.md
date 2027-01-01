@@ -6,9 +6,10 @@ Herramienta interna para llevar la facturación del grupo (SkyView Iberia, SkyVi
 
 - **Buzón facturas@skyview.es.** Una vez al día, o al pulsar «Procesar ahora», lee los correos con la etiqueta `buzon/facturas`, extrae los datos de cada PDF con Claude, guarda el PDF en la carpeta de recibidas de la sociedad del destinatario y marca el correo con `buzon/procesado`. La sociedad se decide por el NIF del receptor que figura en la factura, no por quien la envía.
 - **Carpetas de Drive.** Lee los PDF que se dejen en la carpeta de recibidas de cada sociedad (y sus subcarpetas) y los registra.
+- **Reintentos.** Cada PDF o correo se reserva mientras se lee (el cron y el botón nunca leen el mismo a la vez). Si falla tres veces deja de reintentarse y aparece en el Buzón con su motivo y un botón «Reintentar».
 - **Emitidas.** Se importan desde el CSV de ventas (pantalla Importar). Detecta huecos, repetidos y fechas desordenadas en la numeración.
 - **Cola de revisión.** Lo que se lee con poca seguridad, no cuadra, está en otra moneda o tiene un tipo de IVA mixto se queda pendiente hasta que alguien lo confirma.
-- **Exportar.** Excel por sociedad y trimestre con resumen de IVA y retenciones, hojas de emitidas y recibidas con enlace a cada PDF, y ZIP con los PDF.
+- **Exportar.** Excel por sociedad y trimestre con resumen de IVA y retenciones, hojas de emitidas y recibidas con enlace a cada PDF, y ZIP con los PDF (se monta en el navegador: las funciones de Vercel no pueden devolver más de 4,5 MB).
 
 Las cifras fiscales son orientativas; los modelos definitivos los valida la gestoría. La app no emite facturas ni envía nada a la AEAT (Verifactu queda para una segunda fase).
 
@@ -23,8 +24,9 @@ Las cifras fiscales son orientativas; los modelos definitivos los valida la gest
    - Usa el mismo ID y secreto en `AUTH_GOOGLE_ID`/`AUTH_GOOGLE_SECRET` y en `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`.
 4. **Refresh token.** En https://developers.google.com/oauthplayground, rueda de ajustes → *Use your own OAuth credentials* con el cliente anterior. Autoriza los scopes `https://www.googleapis.com/auth/gmail.modify` y `https://www.googleapis.com/auth/drive` con la cuenta que recibe facturas@ y es dueña de las carpetas, canjea el código y copia el *refresh token* en `GOOGLE_REFRESH_TOKEN`.
 5. **Claude.** Crea una clave en https://platform.claude.com/settings/keys y ponla en `ANTHROPIC_API_KEY`.
-6. **Secretos propios.** `AUTH_SECRET` y `CRON_SECRET`: dos cadenas aleatorias largas (`openssl rand -base64 32`).
-7. **Ingesta.** `vercel.json` la programa una vez al día (06:00 UTC), el máximo del plan Hobby; el botón «Procesar ahora» del Buzón la lanza al momento. Con Vercel Pro se puede pasar a cada 15 minutos (`*/15 * * * *`).
+6. **Acceso.** `AUTH_USUARIOS`: los correos que pueden entrar, separados por comas. Si se deja vacía entra cualquier cuenta de skyview.es. Quitar a alguien de la lista le corta el acceso en su siguiente petición.
+7. **Secretos propios.** `AUTH_SECRET` y `CRON_SECRET`: dos cadenas aleatorias largas (`openssl rand -base64 32`).
+8. **Ingesta.** `vercel.json` la programa una vez al día (06:00 UTC), el máximo del plan Hobby; el botón «Procesar ahora» del Buzón la lanza al momento. Con Vercel Pro se puede pasar a cada 15 minutos (`*/15 * * * *`).
 
 Todas las variables están en `.env.example`. Ninguna va al repositorio.
 
@@ -47,6 +49,6 @@ Importar un CSV de emitidas desde la terminal: `npx tsx scripts/importar-csv.mts
 - `src/db/schema.ts`: tablas (sociedades, facturas, buzón, archivos de Drive, anomalías). Importes en céntimos.
 - `src/lib/extraccion.ts`: lectura de PDF con Claude y salida estructurada.
 - `src/lib/reglas.ts`: NIF, sociedad del destinatario, operaciones intragrupo, inversión del sujeto pasivo, cuadre y numeración.
-- `src/lib/ingest/`: buzón de Gmail y carpetas de Drive.
+- `src/lib/ingest/`: buzón de Gmail, carpetas de Drive y reservas/reintentos (`intentos.ts`).
 - `src/lib/exportar.ts`: Excel y ZIP para la gestoría.
 - `src/lib/sociedades.ts`: NIF y carpetas de Drive de cada sociedad.

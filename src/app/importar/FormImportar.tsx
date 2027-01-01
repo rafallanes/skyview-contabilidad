@@ -87,6 +87,7 @@ export function FormImportar({ sociedades }: { sociedades: Soc[] }) {
               <p className="mt-1 text-fg-secondary">
                 <span className="sv-num text-onyx">{estado.creadas}</span> facturas nuevas ·{" "}
                 <span className="sv-num text-onyx">{estado.duplicadas}</span> ya estaban ·{" "}
+                <span className="sv-num text-onyx">{estado.actualizadas}</span> actualizadas ·{" "}
                 <span className="sv-num text-onyx">{estado.errores.length}</span> con error.{" "}
                 <a href="/revisar" className="sv-link">Ver las que hay que revisar</a>
               </p>

@@ -15,6 +15,13 @@
       "when": 1798766973192,
       "tag": "0001_revision_gestoria",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798816870573,
+      "tag": "0002_intentos_ingesta",
+      "breakpoints": true
     }
   ]
 }
