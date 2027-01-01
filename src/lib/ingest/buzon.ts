@@ -31,7 +31,7 @@ async function idEtiqueta(g: gmail_v1.Gmail, nombre: string, crear: boolean) {
   const l = data.labels?.find((x) => x.name?.toLowerCase() === nombre.toLowerCase());
   if (l?.id) return l.id;
   if (!crear) throw new Error(`No existe la etiqueta ${nombre} en Gmail`);
-  const { data: nueva } = await g.users.labels.create({ requestBody: { name: nombre } });
+  const { data: nueva } = await g.users.labels.create({ userId: "me", requestBody: { name: nombre } });
   return nueva.id!;
 }
 
