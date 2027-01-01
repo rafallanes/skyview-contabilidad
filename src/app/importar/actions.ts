@@ -8,11 +8,21 @@ import { SOCIEDAD_IDS } from "@/lib/sociedades";
 import { exigirSesion } from "@/auth";
 
 export type ResultadoImportacion =
-  | { ok: true; archivo: string; creadas: number; duplicadas: number; actualizadas: number; errores: string[] }
+  | {
+      ok: true;
+      archivo: string;
+      creadas: number;
+      duplicadas: number;
+      actualizadas: number;
+      errores: string[];
+    }
   | { ok: false; error: string }
   | null;
 
-export async function importar(_prev: ResultadoImportacion, form: FormData): Promise<ResultadoImportacion> {
+export async function importar(
+  _prev: ResultadoImportacion,
+  form: FormData,
+): Promise<ResultadoImportacion> {
   try {
     await exigirSesion();
   } catch (e) {
@@ -20,12 +30,18 @@ export async function importar(_prev: ResultadoImportacion, form: FormData): Pro
   }
   const soc = String(form.get("soc") ?? "");
   const archivo = form.get("csv");
-  if (!SOCIEDAD_IDS.includes(soc)) return { ok: false, error: "Elige la sociedad emisora." };
-  if (!(archivo instanceof File) || archivo.size === 0) return { ok: false, error: "Elige un archivo CSV." };
+  if (!SOCIEDAD_IDS.includes(soc))
+    return { ok: false, error: "Elige la sociedad emisora." };
+  if (!(archivo instanceof File) || archivo.size === 0)
+    return { ok: false, error: "Elige un archivo CSV." };
   try {
     const texto = await archivo.text();
     if (!texto.split(/\r?\n/)[0]?.toLowerCase().includes("numero"))
-      return { ok: false, error: "El archivo no tiene la cabecera esperada (numero;fecha;cliente;…)." };
+      return {
+        ok: false,
+        error:
+          "El archivo no tiene la cabecera esperada (numero;fecha;cliente;…).",
+      };
     const r = await importarEmitidasCsv(db() as unknown as Db, texto, soc);
     revalidatePath("/", "layout");
     return { ok: true, archivo: archivo.name, ...r };

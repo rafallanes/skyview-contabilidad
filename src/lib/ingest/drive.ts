@@ -1,10 +1,13 @@
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { archivosDrive, facturas, sociedades } from "@/db/schema";
+import type { drive_v3 } from "googleapis";
 import { drive } from "../google";
 import { extraerFactura } from "../extraccion";
 import { registrarExtraida, type Db } from "../repositorio";
 import { MAX_INTENTOS, anotarFallo, liberar, reservar } from "./intentos";
+import { carpetasGestionadas } from "../orden/carpetas";
+import { ordenarUna } from "../orden/sincronizar";
 
 /** Una línea del registro que ve el usuario mientras se procesa. */
 export type ItemIngesta = {
@@ -45,8 +48,7 @@ export async function facturaConMismoPdf(db: Db, sha: string) {
 }
 
 /** PDF de las carpetas de recibidas (y sus subcarpetas) que aún no se han leído. */
-export async function pdfsPendientes(db: Db): Promise<Pdf[]> {
-  const d = drive();
+export async function pdfsPendientes(db: Db, d: drive_v3.Drive = drive()): Promise<Pdf[]> {
   const vistos = new Set(
     (
       await db.select({ id: archivosDrive.driveFileId }).from(archivosDrive)
@@ -56,11 +58,16 @@ export async function pdfsPendientes(db: Db): Promise<Pdf[]> {
     (s) => s.activa && s.driveRecibidas,
   );
   const out: Pdf[] = [];
+  // Las carpetas que ordena la app no se recorren: lo que hay en ellas ya está registrado.
+  const { gestionadas, entradas } = await carpetasGestionadas(db);
   for (const s of socs) {
-    const carpetas = [s.driveRecibidas!];
+    const carpetas = [
+      s.driveRecibidas!,
+      ...(entradas.has(s.id) ? [entradas.get(s.id)!] : []),
+    ];
     const recorridas = new Set<string>();
     for (let c = carpetas.shift(); c; c = carpetas.shift()) {
-      if (recorridas.has(c)) continue;
+      if (recorridas.has(c) || gestionadas.has(c)) continue;
       recorridas.add(c);
       let pageToken: string | undefined;
       do {
@@ -130,7 +137,11 @@ async function leerUno(db: Db, f: Pdf, r: ResumenIngesta) {
     driveFileId: f.id,
     pdfSha256: sha,
   });
-  if (out.estado === "creada") r.creadas++;
+  if (out.estado === "creada") {
+    r.creadas++;
+    // Se renombra y se mueve a su trimestre al momento.
+    await ordenarUna(db, d, out.id);
+  }
   if (out.estado === "duplicada") r.duplicadas++;
   if (out.estado === "ajena") r.errores.push(`${f.nombre}: ${out.motivo}`);
   r.items.push({

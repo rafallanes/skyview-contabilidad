@@ -23,7 +23,10 @@ export function trimestreADeclarar(hoy = new Date()) {
 export const LIMITE_LISTA = 5000;
 
 /** Año y trimestre de la URL, validados: valores raros no deben romper la consulta. */
-export function periodoDeUrl(sp: Record<string, string | undefined>, defecto: { anio: number; t?: number }) {
+export function periodoDeUrl(
+  sp: Record<string, string | undefined>,
+  defecto: { anio: number; t?: number },
+) {
   const a = Number(sp.anio);
   const t = Number(sp.t);
   return {
@@ -69,12 +72,34 @@ export const ultimosCorreos = () =>
 /** PDF y correos que se dejaron de reintentar tras varios fallos. */
 export async function documentosConError() {
   const [pdfs, correos] = await Promise.all([
-    db().select().from(archivosDrive).where(eq(archivosDrive.estado, "error")).orderBy(desc(archivosDrive.procesadoEn)).limit(100),
-    db().select().from(buzon).where(eq(buzon.estado, "error")).orderBy(desc(buzon.procesadoEn)).limit(100),
+    db()
+      .select()
+      .from(archivosDrive)
+      .where(eq(archivosDrive.estado, "error"))
+      .orderBy(desc(archivosDrive.procesadoEn))
+      .limit(100),
+    db()
+      .select()
+      .from(buzon)
+      .where(eq(buzon.estado, "error"))
+      .orderBy(desc(buzon.procesadoEn))
+      .limit(100),
   ]);
   return [
-    ...pdfs.map((p) => ({ origen: "drive" as const, id: p.driveFileId, nombre: p.nombre, detalle: p.detalle, fecha: p.procesadoEn })),
-    ...correos.map((c) => ({ origen: "correo" as const, id: c.gmailMessageId, nombre: c.asunto ?? "(sin asunto)", detalle: c.detalle, fecha: c.procesadoEn })),
+    ...pdfs.map((p) => ({
+      origen: "drive" as const,
+      id: p.driveFileId,
+      nombre: p.nombre,
+      detalle: p.detalle,
+      fecha: p.procesadoEn,
+    })),
+    ...correos.map((c) => ({
+      origen: "correo" as const,
+      id: c.gmailMessageId,
+      nombre: c.asunto ?? "(sin asunto)",
+      detalle: c.detalle,
+      fecha: c.procesadoEn,
+    })),
   ];
 }
 

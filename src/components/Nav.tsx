@@ -9,6 +9,8 @@ const ENLACES = [
   ["/revisar", "A revisar"],
   ["/buzon", "Buzón"],
   ["/importar", "Importar"],
+  ["/cuadre", "Cuadre"],
+  ["/drive", "Drive"],
   ["/exportar", "Exportar"],
 ] as const;
 

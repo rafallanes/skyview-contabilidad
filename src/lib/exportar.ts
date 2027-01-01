@@ -225,7 +225,12 @@ export async function excelTrimestre(
  * PDF del trimestre para montar el ZIP en el navegador. Las funciones de Vercel no pueden
  * devolver más de 4,5 MB ni durar más de 300 s, así que el ZIP no se genera en el servidor.
  */
-export async function listaPdfs(db: Db, sociedadId: string, anio: number, t: number) {
+export async function listaPdfs(
+  db: Db,
+  sociedadId: string,
+  anio: number,
+  t: number,
+) {
   const fs = await facturasDelTrimestre(db, sociedadId, anio, t);
   const limpio = (s: string) => s.replace(/[\\/:*?"<>|]+/g, "-").trim();
   return {
@@ -235,6 +240,8 @@ export async function listaPdfs(db: Db, sociedadId: string, anio: number, t: num
         id: f.id,
         ruta: `${f.direccion === "emitida" ? "Emitidas" : "Recibidas"}/${limpio(`${f.fecha} ${f.terceroNombre} ${f.numero}`)}.pdf`,
       })),
-    sinPdf: fs.filter((f) => !f.driveFileId).map((f) => `${f.direccion} ${f.numero} (${f.terceroNombre})`),
+    sinPdf: fs
+      .filter((f) => !f.driveFileId)
+      .map((f) => `${f.direccion} ${f.numero} (${f.terceroNombre})`),
   };
 }

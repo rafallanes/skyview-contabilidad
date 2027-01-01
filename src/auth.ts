@@ -20,12 +20,18 @@ export function permitido(email: string | null | undefined) {
   if (!e) return false;
   const usuarios = lista(process.env.AUTH_USUARIOS);
   if (usuarios.length) return usuarios.includes(e);
-  return e.endsWith(`@${DOMINIO}`) || lista(process.env.AUTH_ALLOWED_EMAILS).includes(e);
+  return (
+    e.endsWith(`@${DOMINIO}`) ||
+    lista(process.env.AUTH_ALLOWED_EMAILS).includes(e)
+  );
 }
 
 function soloDominio() {
   const usuarios = lista(process.env.AUTH_USUARIOS);
-  return usuarios.every((e) => e.endsWith(`@${DOMINIO}`)) && lista(process.env.AUTH_ALLOWED_EMAILS).length === 0;
+  return (
+    usuarios.every((e) => e.endsWith(`@${DOMINIO}`)) &&
+    lista(process.env.AUTH_ALLOWED_EMAILS).length === 0
+  );
 }
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -33,7 +39,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     Google({
       authorization: {
         // hd limita el selector de Google a cuentas de skyview.es: solo se pone si no hay usuarios de fuera.
-        params: soloDominio() ? { hd: DOMINIO, prompt: "select_account" } : { prompt: "select_account" },
+        params: soloDominio()
+          ? { hd: DOMINIO, prompt: "select_account" }
+          : { prompt: "select_account" },
       },
     }),
   ],
@@ -55,6 +63,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 export async function exigirSesion() {
   const s = await auth();
   const email = s?.user?.email;
-  if (!permitido(email)) throw new Error("Sesión caducada o sin permiso. Vuelve a entrar.");
+  if (!permitido(email))
+    throw new Error("Sesión caducada o sin permiso. Vuelve a entrar.");
   return email!;
 }

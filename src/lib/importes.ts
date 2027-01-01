@@ -54,7 +54,11 @@ export function fechaHora(d: Date | null | undefined): string {
 
 /** Año y mes (1-12) de hoy en Madrid, no en la hora UTC del servidor. */
 export function hoyMadrid(hoy = new Date()): { anio: number; mes: number } {
-  const [anio, mes] = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit" })
+  const [anio, mes] = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Europe/Madrid",
+    year: "numeric",
+    month: "2-digit",
+  })
     .format(hoy)
     .split("-")
     .map(Number);

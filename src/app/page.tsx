@@ -10,6 +10,9 @@ import {
   anomaliasPendientes,
 } from "@/lib/consultas";
 import { resumir } from "@/lib/resumen";
+import { db } from "@/db";
+import type { Db } from "@/lib/repositorio";
+import { saludAutomatizaciones } from "@/lib/orden/ejecuciones";
 import { SOCIEDADES } from "@/lib/sociedades";
 import { AvisoTope, Cabecera, Importe } from "@/components/ui";
 
@@ -33,9 +36,10 @@ export default async function Inicio({
   const periodo = periodoDeUrl(sp, actual);
   const anio = periodo.anio;
   const t = periodo.t ?? actual.t;
-  const [fs, anom] = await Promise.all([
+  const [fs, anom, avisos] = await Promise.all([
     listarFacturas({ anio, t }),
     anomaliasPendientes(),
+    saludAutomatizaciones(db() as unknown as Db),
   ]);
   const porSoc = SOCIEDADES.map((s) => ({
     s,
@@ -73,6 +77,18 @@ export default async function Inicio({
       </Cabecera>
 
       <AvisoTope n={fs.length} tope={LIMITE_LISTA} />
+      {avisos.length > 0 && (
+        <div role="alert" className="mb-6 rounded-md border border-onyx p-4">
+          {avisos.map((a) => (
+            <p key={a} className="m-0">
+              {a}
+            </p>
+          ))}
+          <Link className="sv-link mt-2 inline-block" href="/drive">
+            Ver el estado de las automatizaciones
+          </Link>
+        </div>
+      )}
       {revisar > 0 && (
         <p className="mb-6 rounded-md border border-onyx p-4">
           <span className="font-medium">

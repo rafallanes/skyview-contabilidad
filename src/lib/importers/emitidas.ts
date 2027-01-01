@@ -10,19 +10,38 @@ import { parseCsv } from "./csv";
  * numero;fecha;cliente;nif_cliente;concepto;base;tipo_iva;cuota_iva;exenta;irpf;total;rectifica_a;file_id).
  * La columna "exenta" puede traer un importe o el motivo de exención; en ese caso la base es exenta.
  */
-export function filaAFactura(r: Record<string, string>, sociedadId: string): NuevaFactura {
-  const tipoTexto = (r.tipo_iva || "0").replace("%", "").replace(",", ".").trim();
+export function filaAFactura(
+  r: Record<string, string>,
+  sociedadId: string,
+): NuevaFactura {
+  const tipoTexto = (r.tipo_iva || "0")
+    .replace("%", "")
+    .replace(",", ".")
+    .trim();
   const tipoIva = /^\d+(\.\d+)?$/.test(tipoTexto) ? Number(tipoTexto) : null;
   let base = aCentimos(r.base);
   let exenta = 0;
   if (r.exenta) {
     if (/^-?[\d.,]+$/.test(r.exenta)) exenta = aCentimos(r.exenta);
-    else if (tipoIva === 0) { exenta = base; base = 0; }
+    else if (tipoIva === 0) {
+      exenta = base;
+      base = 0;
+    }
   }
   const dudas: string[] = [];
-  if (tipoIva === null) dudas.push(`Tipo de IVA no estándar ("${r.tipo_iva}"): revisar el desglose gravado/exento.`);
-  const importes = { base, cuotaIva: aCentimos(r.cuota_iva), exenta, retencion: Math.abs(aCentimos(r.irpf)), total: aCentimos(r.total) };
-  if (!cuadra(importes)) dudas.push("Base + IVA − retención no coincide con el total.");
+  if (tipoIva === null)
+    dudas.push(
+      `Tipo de IVA no estándar ("${r.tipo_iva}"): revisar el desglose gravado/exento.`,
+    );
+  const importes = {
+    base,
+    cuotaIva: aCentimos(r.cuota_iva),
+    exenta,
+    retencion: Math.abs(aCentimos(r.irpf)),
+    total: aCentimos(r.total),
+  };
+  if (!cuadra(importes))
+    dudas.push("Base + IVA − retención no coincide con el total.");
   const esRect = r.numero.startsWith("R") || Boolean(r.rectifica_a);
   return {
     sociedadId,
@@ -45,13 +64,34 @@ export function filaAFactura(r: Record<string, string>, sociedadId: string): Nue
 }
 
 /** Campos que Facturel puede corregir después de la primera importación. */
-const CAMPOS = ["fecha", "terceroNombre", "concepto", "base", "tipoIva", "cuotaIva", "exenta", "retencion", "total", "rectificaA"] as const;
+const CAMPOS = [
+  "fecha",
+  "terceroNombre",
+  "concepto",
+  "base",
+  "tipoIva",
+  "cuotaIva",
+  "exenta",
+  "retencion",
+  "total",
+  "rectificaA",
+] as const;
 
 // La base de datos devuelve el tipo de IVA como "21.00": se compara como número.
-const norm = (k: string, v: unknown) => (k === "tipoIva" && v != null ? String(Number(v)) : String(v ?? ""));
+const norm = (k: string, v: unknown) =>
+  k === "tipoIva" && v != null ? String(Number(v)) : String(v ?? "");
 
-export async function importarEmitidasCsv(db: Db, csv: string, sociedadId: string) {
-  const res = { creadas: 0, duplicadas: 0, actualizadas: 0, errores: [] as string[] };
+export async function importarEmitidasCsv(
+  db: Db,
+  csv: string,
+  sociedadId: string,
+) {
+  const res = {
+    creadas: 0,
+    duplicadas: 0,
+    actualizadas: 0,
+    errores: [] as string[],
+  };
   for (const r of parseCsv(csv)) {
     try {
       const nueva = filaAFactura(r, sociedadId);
@@ -60,8 +100,14 @@ export async function importarEmitidasCsv(db: Db, csv: string, sociedadId: strin
       else if (out.estado === "duplicada") {
         // Si la factura cambió en Facturel (importes, fecha…), se actualiza aquí: si no, la app
         // se queda con la primera versión y deja de cuadrar con el facturador.
-        const [vieja] = await db.select().from(facturas).where(eq(facturas.id, out.id));
-        const cambios = vieja?.origen === "facturel" ? CAMPOS.filter((k) => norm(k, vieja[k]) !== norm(k, nueva[k])) : [];
+        const [vieja] = await db
+          .select()
+          .from(facturas)
+          .where(eq(facturas.id, out.id));
+        const cambios =
+          vieja?.origen === "facturel"
+            ? CAMPOS.filter((k) => norm(k, vieja[k]) !== norm(k, nueva[k]))
+            : [];
         if (cambios.length) {
           await db
             .update(facturas)
@@ -71,7 +117,9 @@ export async function importarEmitidasCsv(db: Db, csv: string, sociedadId: strin
         } else res.duplicadas++;
       }
     } catch (e) {
-      res.errores.push(`${r.numero ?? "(sin número)"}: ${(e as Error).message}`);
+      res.errores.push(
+        `${r.numero ?? "(sin número)"}: ${(e as Error).message}`,
+      );
     }
   }
   await recalcularAnomalias(db, sociedadId);

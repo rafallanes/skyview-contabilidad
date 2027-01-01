@@ -1,17 +1,12 @@
-import { Readable } from "node:stream";
 import { eq } from "drizzle-orm";
 import type { drive_v3, gmail_v1 } from "googleapis";
-import { buzon, archivosDrive, facturas } from "@/db/schema";
+import { buzon, archivosDrive, facturas, sociedades } from "@/db/schema";
+import { subirOrdenado } from "../orden/sincronizar";
 import { gmail, drive } from "../google";
 import { extraerFactura } from "../extraccion";
 import { aFactura, registrarExtraida, type Db } from "../repositorio";
 import { MAX_INTENTOS, anotarFallo, liberar, reservar } from "./intentos";
-import {
-  carpetaRecibidas,
-  facturaConMismoPdf,
-  shaDe,
-  type ItemIngesta,
-} from "./drive";
+import { facturaConMismoPdf, shaDe, type ItemIngesta } from "./drive";
 
 export const ETIQUETA_FACTURAS = "buzon/facturas";
 export const ETIQUETA_PROCESADO = "buzon/procesado";
@@ -55,51 +50,34 @@ async function idEtiqueta(g: gmail_v1.Gmail, nombre: string, crear: boolean) {
   return nueva.id!;
 }
 
-const nombreArchivo = (fecha: string, tercero: string, numero: string) =>
-  `${fecha} ${tercero} ${numero}`.replace(/[\\/:*?"<>|]+/g, "-").slice(0, 150) +
-  ".pdf";
-
 /** Máximo de PDF que se leen de un mismo correo: evita que un correo con cien adjuntos dispare el gasto. */
 const MAX_PDF_POR_CORREO = 10;
 
-/** Sube el PDF a la carpeta de recibidas de su sociedad y lo enlaza a la factura. */
+/** Sube el PDF a su carpeta de Drive (sociedad, año y trimestre), ya renombrado, y lo enlaza a la factura. */
 async function subirPdf(
   db: Db,
   d: drive_v3.Drive,
-  factura: {
-    id: number;
-    sociedadId: string;
-    fecha: string;
-    terceroNombre: string;
-    numero: string;
-  },
+  facturaId: number,
   pdf: Buffer,
   nombreOriginal: string,
 ) {
-  const carpeta = await carpetaRecibidas(db, factura.sociedadId);
-  if (!carpeta) return false;
-  const subido = await d.files.create({
-    requestBody: {
-      name: nombreArchivo(factura.fecha, factura.terceroNombre, factura.numero),
-      parents: [carpeta],
-    },
-    media: { mimeType: "application/pdf", body: Readable.from(pdf) },
-    fields: "id",
-    supportsAllDrives: true,
-  });
-  const fileId = subido.data.id!;
-  await db
-    .update(facturas)
-    .set({ driveFileId: fileId })
-    .where(eq(facturas.id, factura.id));
+  const [f] = await db
+    .select()
+    .from(facturas)
+    .where(eq(facturas.id, facturaId));
+  const [s] = f
+    ? await db.select().from(sociedades).where(eq(sociedades.id, f.sociedadId))
+    : [];
+  if (!f || !s?.driveRecibidas) return false;
+  const fileId = await subirOrdenado(db, d, s, f, pdf);
   await db
     .insert(archivosDrive)
     .values({
       driveFileId: fileId,
-      sociedadId: factura.sociedadId,
+      sociedadId: f.sociedadId,
       nombre: nombreOriginal,
       estado: "procesado",
-      facturaId: factura.id,
+      facturaId: f.id,
     })
     .onConflictDoNothing();
   return true;
@@ -156,7 +134,7 @@ async function procesarCorreo(
         .from(facturas)
         .where(eq(facturas.id, previa));
       if (f && !f.driveFileId && f.direccion === "recibida")
-        await subirPdf(db, d, f, pdf, a.nombre);
+        await subirPdf(db, d, f.id, pdf, a.nombre);
       continue;
     }
     const x = await extraerFactura(pdf, a.nombre);
@@ -194,19 +172,7 @@ async function procesarCorreo(
     out.estado = "procesado";
     if (r.revisar) out.revisar = true;
     if (f.direccion !== "recibida") continue;
-    const subido = await subirPdf(
-      db,
-      d,
-      {
-        id: r.id,
-        sociedadId: f.sociedadId,
-        fecha: f.fecha as string,
-        terceroNombre: f.terceroNombre,
-        numero: f.numero,
-      },
-      pdf,
-      a.nombre,
-    );
+    const subido = await subirPdf(db, d, r.id, pdf, a.nombre);
     if (!subido)
       out.notas.push(
         `${a.nombre}: la sociedad no tiene carpeta de recibidas en Drive; el PDF sigue en el correo.`,
@@ -368,5 +334,9 @@ export async function correosPendientes() {
 export async function quitarProcesado(messageId: string) {
   const g = gmail();
   const procesado = await idEtiqueta(g, ETIQUETA_PROCESADO, true);
-  await g.users.messages.modify({ userId: "me", id: messageId, requestBody: { removeLabelIds: [procesado] } });
+  await g.users.messages.modify({
+    userId: "me",
+    id: messageId,
+    requestBody: { removeLabelIds: [procesado] },
+  });
 }

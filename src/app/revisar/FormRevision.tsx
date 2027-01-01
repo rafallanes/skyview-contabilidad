@@ -4,7 +4,10 @@ import { useState, useTransition } from "react";
 import { avisar } from "@/components/Avisos";
 import { decidir, type Decision } from "./acciones";
 
-const BOTONES: Record<"revisar" | "gestoria", { accion: Decision; texto: string; primario?: boolean }[]> = {
+const BOTONES: Record<
+  "revisar" | "gestoria",
+  { accion: Decision; texto: string; primario?: boolean }[]
+> = {
   revisar: [
     { accion: "confirmada", texto: "Confirmar", primario: true },
     { accion: "gestoria", texto: "Para la gestoría" },
@@ -23,7 +26,17 @@ const HECHO: Record<Decision, string> = {
   descartada: "descartada",
 };
 
-export function FormRevision({ id, numero, modo, urlPdf }: { id: number; numero: string; modo: "revisar" | "gestoria"; urlPdf: string | null }) {
+export function FormRevision({
+  id,
+  numero,
+  modo,
+  urlPdf,
+}: {
+  id: number;
+  numero: string;
+  modo: "revisar" | "gestoria";
+  urlPdf: string | null;
+}) {
   const [texto, setTexto] = useState("");
   const [error, setError] = useState("");
   const [enCurso, setEnCurso] = useState<Decision | null>(null);
@@ -33,7 +46,11 @@ export function FormRevision({ id, numero, modo, urlPdf }: { id: number; numero:
   function lanzar(accion: Decision) {
     setError("");
     if ((accion === "comentario" || accion === "descartada") && !texto.trim()) {
-      setError(accion === "descartada" ? "Para descartar, escribe antes el motivo." : "Escribe antes el comentario.");
+      setError(
+        accion === "descartada"
+          ? "Para descartar, escribe antes el motivo."
+          : "Escribe antes el comentario.",
+      );
       return;
     }
     setEnCurso(accion);
@@ -52,7 +69,8 @@ export function FormRevision({ id, numero, modo, urlPdf }: { id: number; numero:
   }
 
   const ocupado = enCurso !== null;
-  const cls = (p?: boolean) => `sv-btn ${p ? "sv-btn-primary" : "sv-btn-secondary"} disabled:cursor-wait disabled:opacity-60`;
+  const cls = (p?: boolean) =>
+    `sv-btn ${p ? "sv-btn-primary" : "sv-btn-secondary"} disabled:cursor-wait disabled:opacity-60`;
 
   return (
     <div className="mt-4 grid gap-3">
@@ -64,7 +82,11 @@ export function FormRevision({ id, numero, modo, urlPdf }: { id: number; numero:
         }}
         rows={2}
         aria-label="Comentario"
-        placeholder={modo === "revisar" ? "Comentario para la gestoría o motivo (opcional; obligatorio para descartar)" : "Respuesta o nota de la gestoría"}
+        placeholder={
+          modo === "revisar"
+            ? "Comentario para la gestoría o motivo (opcional; obligatorio para descartar)"
+            : "Respuesta o nota de la gestoría"
+        }
         className="sv-input h-auto py-2"
         disabled={ocupado}
       />
@@ -76,24 +98,44 @@ export function FormRevision({ id, numero, modo, urlPdf }: { id: number; numero:
       {confirmarDescarte ? (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-onyx p-3 text-[14px]">
           <span className="flex-1">
-            ¿Descartar la factura {numero}? Dejará de contar en los totales y en el Excel de la gestoría. Si tienes dudas, mejor «Para la gestoría».
+            ¿Descartar la factura {numero}? Dejará de contar en los totales y en
+            el Excel de la gestoría. Si tienes dudas, mejor «Para la gestoría».
           </span>
-          <button className={cls(true)} disabled={ocupado} onClick={() => lanzar("descartada")}>
+          <button
+            className={cls(true)}
+            disabled={ocupado}
+            onClick={() => lanzar("descartada")}
+          >
             {enCurso === "descartada" ? "Descartando…" : "Sí, descartar"}
           </button>
-          <button className={cls()} disabled={ocupado} onClick={() => setConfirmarDescarte(false)}>
+          <button
+            className={cls()}
+            disabled={ocupado}
+            onClick={() => setConfirmarDescarte(false)}
+          >
             Cancelar
           </button>
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           {urlPdf && (
-            <a className="sv-btn sv-btn-secondary" href={urlPdf} target="_blank" rel="noreferrer">
+            <a
+              className="sv-btn sv-btn-secondary"
+              href={urlPdf}
+              target="_blank"
+              rel="noreferrer"
+            >
               Ver PDF
             </a>
           )}
           {BOTONES[modo].map((b) => (
-            <button key={b.accion} className={cls(b.primario)} disabled={ocupado} aria-busy={enCurso === b.accion} onClick={() => lanzar(b.accion)}>
+            <button
+              key={b.accion}
+              className={cls(b.primario)}
+              disabled={ocupado}
+              aria-busy={enCurso === b.accion}
+              onClick={() => lanzar(b.accion)}
+            >
               {enCurso === b.accion ? "Guardando…" : b.texto}
             </button>
           ))}

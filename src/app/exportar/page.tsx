@@ -9,10 +9,15 @@ export default function Exportar() {
     <>
       <Cabecera eyebrow="Gestoría" titulo="Paquete trimestral." />
       <p className="mb-8 max-w-2xl text-fg-secondary">
-        El Excel lleva un resumen con el IVA y las retenciones orientativas, y una hoja de emitidas y otra de recibidas con enlace a
-        cada PDF. El ZIP añade los PDF de Drive y una lista de las facturas que no tienen PDF.
+        El Excel lleva un resumen con el IVA y las retenciones orientativas, y
+        una hoja de emitidas y otra de recibidas con enlace a cada PDF. El ZIP
+        añade los PDF de Drive y una lista de las facturas que no tienen PDF.
       </p>
-      <FormExportar sociedades={SOCIEDADES.map(({ id, nombre }) => ({ id, nombre }))} anio={anio} t={t} />
+      <FormExportar
+        sociedades={SOCIEDADES.map(({ id, nombre }) => ({ id, nombre }))}
+        anio={anio}
+        t={t}
+      />
     </>
   );
 }
