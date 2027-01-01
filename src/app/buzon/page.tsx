@@ -1,4 +1,5 @@
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { db } from "@/db";
 import type { Db } from "@/lib/repositorio";
 import { ingestarBuzonFacturas } from "@/lib/ingest/buzon";
@@ -12,13 +13,29 @@ export const maxDuration = 300;
 async function procesarAhora(): Promise<void> {
   "use server";
   const d = db() as unknown as Db;
-  await ingestarBuzonFacturas(d);
-  await ingestarDrive(d);
+  let error = "";
+  try {
+    await ingestarBuzonFacturas(d);
+    await ingestarDrive(d);
+  } catch (e) {
+    console.error(e);
+    error = explicarError(e);
+  }
   revalidatePath("/buzon");
   revalidatePath("/");
+  redirect(error ? `/buzon?error=${encodeURIComponent(error)}` : "/buzon?ok=1");
 }
 
-export default async function Buzon() {
+function explicarError(e: unknown): string {
+  const m = e instanceof Error ? e.message : String(e);
+  if (m.includes("invalid_client")) return "Google rechaza GOOGLE_CLIENT_ID o GOOGLE_CLIENT_SECRET. Revisa que sean los del mismo cliente OAuth con el que se generó el refresh token.";
+  if (m.includes("invalid_grant")) return "El GOOGLE_REFRESH_TOKEN ha caducado o se revocó. Genera uno nuevo en OAuth Playground.";
+  if (m.startsWith("Faltan")) return m;
+  return `Error al procesar: ${m.slice(0, 200)}`;
+}
+
+export default async function Buzon({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string }> }) {
+  const { error, ok } = await searchParams;
   const filas = await ultimosCorreos();
   return (
     <>
@@ -31,6 +48,8 @@ export default async function Buzon() {
         Cada día a las 7:00 (o al pulsar «Procesar ahora») se leen los correos con la etiqueta buzon/facturas. Los PDF se guardan en la carpeta de recibidas de la
         sociedad del destinatario y el correo queda marcado con buzon/procesado.
       </p>
+      {error && <p role="alert" className="sv-card mb-6 border-onyx">{error}</p>}
+      {ok && !error && <p className="mb-6 text-fg-secondary">Procesado. Abajo, lo último que ha entrado.</p>}
       {filas.length === 0 ? (
         <Vacio>Todavía no se ha procesado ningún correo.</Vacio>
       ) : (
