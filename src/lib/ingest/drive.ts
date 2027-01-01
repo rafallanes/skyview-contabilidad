@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { archivosDrive, sociedades } from "@/db/schema";
+import { archivosDrive, facturas, sociedades } from "@/db/schema";
 import { drive } from "../google";
 import { extraerFactura } from "../extraccion";
 import { registrarExtraida, type Db } from "../repositorio";
@@ -10,26 +10,30 @@ export type ResumenIngesta = {
   creadas: number;
   duplicadas: number;
   noFactura: number;
+  pendientes: number;
   errores: string[];
 };
 
-const nuevoResumen = (): ResumenIngesta => ({
-  revisados: 0,
-  creadas: 0,
-  duplicadas: 0,
-  noFactura: 0,
-  errores: [],
-});
+type Pdf = { id: string; nombre: string; sociedadId: string };
 
-/**
- * Lee los PDF nuevos de las carpetas de recibidas de cada sociedad.
- * `limite` acota el trabajo por ejecución para no pasarse del tiempo de la función.
- */
-export async function ingestarDrive(
-  db: Db,
-  limite = 15,
-): Promise<ResumenIngesta> {
-  const r = nuevoResumen();
+/** Tiempo máximo de trabajo por pasada: deja margen sobre los 300 s de la función. */
+export const PRESUPUESTO_MS = 240_000;
+const EN_PARALELO = 4;
+
+export const shaDe = (pdf: Buffer) =>
+  createHash("sha256").update(pdf).digest("hex");
+
+/** Id de la factura que ya tiene ese mismo PDF, si existe: evita pagar otra lectura. */
+export async function facturaConMismoPdf(db: Db, sha: string) {
+  const [f] = await db
+    .select({ id: facturas.id })
+    .from(facturas)
+    .where(eq(facturas.pdfSha256, sha));
+  return f?.id ?? null;
+}
+
+/** PDF de las carpetas de recibidas (y sus subcarpetas) que aún no se han leído. */
+export async function pdfsPendientes(db: Db): Promise<Pdf[]> {
   const d = drive();
   const vistos = new Set(
     (
@@ -39,19 +43,14 @@ export async function ingestarDrive(
   const socs = (await db.select().from(sociedades)).filter(
     (s) => s.activa && s.driveRecibidas,
   );
-
+  const out: Pdf[] = [];
   for (const s of socs) {
-    // Recorre la carpeta y sus subcarpetas: la gestoría puede clasificar los PDF en ellas.
-    const pendientes = [s.driveRecibidas!];
-    for (
-      let carpeta = pendientes.shift();
-      carpeta;
-      carpeta = pendientes.shift()
-    ) {
+    const carpetas = [s.driveRecibidas!];
+    for (let c = carpetas.shift(); c; c = carpetas.shift()) {
       let pageToken: string | undefined;
       do {
         const { data } = await d.files.list({
-          q: `'${carpeta}' in parents and (mimeType = 'application/pdf' or mimeType = 'application/vnd.google-apps.folder') and trashed = false`,
+          q: `'${c}' in parents and (mimeType = 'application/pdf' or mimeType = 'application/vnd.google-apps.folder') and trashed = false`,
           fields: "nextPageToken, files(id, name, mimeType)",
           pageSize: 200,
           pageToken,
@@ -59,66 +58,110 @@ export async function ingestarDrive(
           includeItemsFromAllDrives: true,
         });
         for (const f of data.files ?? []) {
-          if (f.mimeType === "application/vnd.google-apps.folder") {
-            if (f.id) pendientes.push(f.id);
-            continue;
-          }
-          if (!f.id || vistos.has(f.id)) continue;
-          if (r.revisados >= limite) return r;
-          r.revisados++;
-          try {
-            const res = await d.files.get(
-              { fileId: f.id, alt: "media", supportsAllDrives: true },
-              { responseType: "arraybuffer" },
-            );
-            const pdf = Buffer.from(res.data as ArrayBuffer);
-            const x = await extraerFactura(pdf, f.name ?? f.id);
-            if (!x.es_factura) {
-              r.noFactura++;
-              await db
-                .insert(archivosDrive)
-                .values({
-                  driveFileId: f.id,
-                  sociedadId: s.id,
-                  nombre: f.name ?? "",
-                  estado: "no_factura",
-                  detalle: x.dudas,
-                });
-              continue;
-            }
-            const sha = createHash("sha256").update(pdf).digest("hex");
-            const out = await registrarExtraida(db, x, {
-              origen: "drive",
-              driveFileId: f.id,
-              pdfSha256: sha,
-            });
-            const estado =
-              out.estado === "creada"
-                ? "procesado"
-                : out.estado === "duplicada"
-                  ? "duplicado"
-                  : "error";
-            if (out.estado === "creada") r.creadas++;
-            if (out.estado === "duplicada") r.duplicadas++;
-            if (out.estado === "ajena")
-              r.errores.push(`${f.name}: ${out.motivo}`);
-            await db.insert(archivosDrive).values({
-              driveFileId: f.id,
-              sociedadId: s.id,
-              nombre: f.name ?? "",
-              estado,
-              facturaId: "id" in out ? out.id : null,
-              detalle: out.estado === "ajena" ? out.motivo : null,
-            });
-          } catch (e) {
-            // No se marca como visto: se reintenta en la siguiente ejecución.
-            r.errores.push(`${f.name}: ${(e as Error).message}`);
-          }
+          if (!f.id) continue;
+          if (f.mimeType === "application/vnd.google-apps.folder")
+            carpetas.push(f.id);
+          else if (!vistos.has(f.id))
+            out.push({ id: f.id, nombre: f.name ?? f.id, sociedadId: s.id });
         }
         pageToken = data.nextPageToken ?? undefined;
       } while (pageToken);
     }
   }
+  return out;
+}
+
+async function leerUno(db: Db, f: Pdf, r: ResumenIngesta) {
+  const d = drive();
+  const res = await d.files.get(
+    { fileId: f.id, alt: "media", supportsAllDrives: true },
+    { responseType: "arraybuffer" },
+  );
+  const pdf = Buffer.from(res.data as ArrayBuffer);
+  const sha = shaDe(pdf);
+  const fila = {
+    driveFileId: f.id,
+    sociedadId: f.sociedadId,
+    nombre: f.nombre,
+  };
+
+  const previa = await facturaConMismoPdf(db, sha);
+  if (previa) {
+    r.duplicadas++;
+    await db
+      .insert(archivosDrive)
+      .values({ ...fila, estado: "duplicado", facturaId: previa })
+      .onConflictDoNothing();
+    return;
+  }
+  const x = await extraerFactura(pdf, f.nombre);
+  if (!x.es_factura) {
+    r.noFactura++;
+    await db
+      .insert(archivosDrive)
+      .values({ ...fila, estado: "no_factura", detalle: x.dudas })
+      .onConflictDoNothing();
+    return;
+  }
+  const out = await registrarExtraida(db, x, {
+    origen: "drive",
+    driveFileId: f.id,
+    pdfSha256: sha,
+  });
+  if (out.estado === "creada") r.creadas++;
+  if (out.estado === "duplicada") r.duplicadas++;
+  if (out.estado === "ajena") r.errores.push(`${f.nombre}: ${out.motivo}`);
+  await db
+    .insert(archivosDrive)
+    .values({
+      ...fila,
+      estado:
+        out.estado === "creada"
+          ? "procesado"
+          : out.estado === "duplicada"
+            ? "duplicado"
+            : "error",
+      facturaId: "id" in out ? out.id : null,
+      detalle: out.estado === "ajena" ? out.motivo : null,
+    })
+    .onConflictDoNothing();
+}
+
+/**
+ * Lee los PDF nuevos de las carpetas de recibidas, varios a la vez, hasta agotar
+ * el tiempo de la pasada. Lo que no da tiempo queda para la siguiente.
+ */
+export async function ingestarDrive(
+  db: Db,
+  hasta = Date.now() + PRESUPUESTO_MS,
+): Promise<ResumenIngesta> {
+  const cola = await pdfsPendientes(db);
+  const r: ResumenIngesta = {
+    revisados: 0,
+    creadas: 0,
+    duplicadas: 0,
+    noFactura: 0,
+    pendientes: 0,
+    errores: [],
+  };
+  const trabajador = async () => {
+    for (let f = cola.shift(); f; f = cola.shift()) {
+      // Cada lectura tarda hasta ~60 s: no se empieza una que no vaya a terminar.
+      if (Date.now() > hasta - 60_000) {
+        cola.unshift(f);
+        return;
+      }
+      r.revisados++;
+      try {
+        await leerUno(db, f, r);
+      } catch (e) {
+        // No se marca como visto: se reintenta en la siguiente pasada.
+        r.errores.push(`${f.nombre}: ${(e as Error).message}`);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: EN_PARALELO }, trabajador));
+  r.pendientes = cola.length;
   return r;
 }
 
