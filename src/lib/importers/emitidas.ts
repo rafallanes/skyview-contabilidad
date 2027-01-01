@@ -117,11 +117,17 @@ export async function importarEmitidasCsv(
         } else res.duplicadas++;
       }
     } catch (e) {
-      res.errores.push(
-        `${r.numero ?? "(sin número)"}: ${(e as Error).message}`,
-      );
+      res.errores.push(`${r.numero ?? "(sin número)"}: ${mensajeFila(e)}`);
     }
   }
   await recalcularAnomalias(db, sociedadId);
   return res;
+}
+
+/** Lo que se enseña de una fila que no entra: nunca la consulta SQL, sí el motivo. */
+function mensajeFila(e: unknown): string {
+  const m = e instanceof Error ? e.message : String(e);
+  if (!m.startsWith("Failed query")) return m;
+  const causa = (e as { cause?: Error }).cause?.message;
+  return `la base de datos la rechaza${causa ? ` (${causa})` : ""}. Revisa fecha e importes de esa fila.`;
 }

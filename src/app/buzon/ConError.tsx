@@ -3,6 +3,9 @@
 import { useState, useTransition } from "react";
 import { avisar } from "@/components/Avisos";
 import { reintentar } from "./acciones";
+import { conRed } from "@/lib/red";
+
+const reintentarConRed = conRed(reintentar, (error) => ({ ok: false, error }));
 
 type Doc = {
   origen: "drive" | "correo";
@@ -50,7 +53,7 @@ export function ConError({ docs }: { docs: Doc[] }) {
               onClick={() => {
                 setEnCurso(d.id);
                 start(async () => {
-                  const r = await reintentar(d.origen, d.id);
+                  const r = await reintentarConRed(d.origen, d.id);
                   if (r.ok) {
                     setHechos((h) => [...h, d.id]);
                     avisar(

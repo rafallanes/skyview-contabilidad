@@ -30,7 +30,11 @@ export async function decidir(
   accion: Decision,
   comentario: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  if (!Number.isInteger(id) || !(accion in CAMBIOS))
+  if (
+    !Number.isInteger(id) ||
+    !Object.hasOwn(CAMBIOS, accion) ||
+    typeof comentario !== "string"
+  )
     return { ok: false, error: "Petición no válida." };
   const texto = comentario.trim().slice(0, 2000) || null;
   if ((accion === "comentario" || accion === "descartada") && !texto)

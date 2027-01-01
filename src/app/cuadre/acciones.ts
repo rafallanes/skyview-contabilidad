@@ -51,13 +51,21 @@ export async function guardarDeclaracion(
     autor,
     actualizadoEn: new Date(),
   };
-  await db()
-    .insert(declaraciones)
-    .values(fila)
-    .onConflictDoUpdate({
-      target: [declaraciones.sociedadId, declaraciones.anio, declaraciones.t],
-      set: fila,
-    });
+  try {
+    await db()
+      .insert(declaraciones)
+      .values(fila)
+      .onConflictDoUpdate({
+        target: [declaraciones.sociedadId, declaraciones.anio, declaraciones.t],
+        set: fila,
+      });
+  } catch (e) {
+    console.error("guardarDeclaracion", e);
+    return {
+      ok: false,
+      texto: "No se ha podido guardar. Vuelve a intentarlo.",
+    };
+  }
   revalidatePath("/cuadre");
   return {
     ok: true,

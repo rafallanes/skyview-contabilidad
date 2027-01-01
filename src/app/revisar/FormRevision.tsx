@@ -3,6 +3,12 @@
 import { useState, useTransition } from "react";
 import { avisar } from "@/components/Avisos";
 import { decidir, type Decision } from "./acciones";
+import { conRed } from "@/lib/red";
+
+const decidirConRed = conRed(decidir, (error) => ({
+  ok: false as const,
+  error,
+}));
 
 const BOTONES: Record<
   "revisar" | "gestoria",
@@ -55,7 +61,7 @@ export function FormRevision({
     }
     setEnCurso(accion);
     start(async () => {
-      const r = await decidir(id, accion, texto);
+      const r = await decidirConRed(id, accion, texto);
       if (r.ok) {
         avisar(`Factura ${numero} ${HECHO[accion]}.`);
         if (accion === "comentario") setTexto("");

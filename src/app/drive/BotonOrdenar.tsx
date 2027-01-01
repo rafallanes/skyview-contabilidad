@@ -3,10 +3,15 @@
 import { useActionState, useEffect } from "react";
 import { avisar } from "@/components/Avisos";
 import { ordenarAhora, type EstadoOrden } from "./acciones";
+import { conRed } from "@/lib/red";
 
 export function BotonOrdenar() {
   const [estado, accion, enCurso] = useActionState<EstadoOrden>(
-    ordenarAhora,
+    conRed(
+      ordenarAhora,
+      (texto) => ({ ok: false, texto }),
+      "Se ha perdido la conexión con el servidor. Si la orden llegó a salir, sigue en marcha: recarga la página en unos minutos para ver el resultado.",
+    ),
     null,
   );
   useEffect(() => {

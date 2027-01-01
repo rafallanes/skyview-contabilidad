@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { startTransition, useActionState, useRef, useState } from "react";
+import { conRed } from "@/lib/red";
 import { Check, FileText, Upload } from "lucide-react";
 import { importar, type ResultadoImportacion } from "./actions";
 
@@ -10,7 +11,10 @@ export function FormImportar({ sociedades }: { sociedades: Soc[] }) {
   const [estado, accion, enCurso] = useActionState<
     ResultadoImportacion,
     FormData
-  >(importar, null);
+  >(
+    conRed(importar, (error) => ({ ok: false, error })),
+    null,
+  );
   const [archivo, setArchivo] = useState<File | null>(null);
   const [encima, setEncima] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -24,7 +28,14 @@ export function FormImportar({ sociedades }: { sociedades: Soc[] }) {
   }
 
   return (
-    <form action={accion} className="sv-card grid max-w-2xl gap-5">
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const datos = new FormData(e.currentTarget);
+        startTransition(() => accion(datos));
+      }}
+      className="sv-card grid max-w-2xl gap-5"
+    >
       <label className="grid gap-1">
         <span className="sv-eyebrow">Sociedad emisora</span>
         <select name="soc" defaultValue="iberia" className="sv-input">

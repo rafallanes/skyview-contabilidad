@@ -29,6 +29,8 @@ export type Lote = {
  * lo hecho y lo que queda. La página la llama en bucle para mostrar el avance.
  */
 export async function procesarLote(saltar: string[] = []): Promise<Lote> {
+  if (!Array.isArray(saltar) || saltar.some((s) => typeof s !== "string"))
+    saltar = [];
   try {
     await exigirSesion();
     const d = db() as unknown as Db;
@@ -76,6 +78,12 @@ export async function reintentar(
   origen: "drive" | "correo",
   id: string,
 ): Promise<{ ok: boolean; error?: string }> {
+  if (
+    (origen !== "drive" && origen !== "correo") ||
+    typeof id !== "string" ||
+    !id
+  )
+    return { ok: false, error: "Petición no válida." };
   try {
     await exigirSesion();
     const d = db();

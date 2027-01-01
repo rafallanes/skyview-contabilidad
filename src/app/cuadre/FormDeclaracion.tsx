@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { startTransition, useActionState } from "react";
+import { conRed } from "@/lib/red";
 import { CONCEPTOS } from "@/lib/conceptos-cuadre";
 import { guardarDeclaracion, type EstadoCuadre } from "./acciones";
 
@@ -25,11 +26,18 @@ export function FormDeclaracion({
   valores: Record<string, number | null>;
 }) {
   const [estado, accion, enCurso] = useActionState<EstadoCuadre, FormData>(
-    guardarDeclaracion,
+    conRed(guardarDeclaracion, (texto) => ({ ok: false, texto })),
     null,
   );
   return (
-    <form action={accion} className="sv-card grid gap-4">
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const datos = new FormData(e.currentTarget);
+        startTransition(() => accion(datos));
+      }}
+      className="sv-card grid gap-4"
+    >
       <input type="hidden" name="soc" value={soc} />
       <input type="hidden" name="anio" value={anio} />
       <input type="hidden" name="t" value={t} />

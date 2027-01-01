@@ -46,7 +46,12 @@ export function FormExportar({
       setHecho(`Descargado: ${nombre}. Lo tienes en tu carpeta de descargas.`);
       avisar(`Descargado ${nombre}.`);
     } catch (err) {
-      setError(`No se ha podido generar: ${(err as Error).message}`);
+      // fetch solo lanza TypeError cuando no hay respuesta (red caída, servidor inalcanzable).
+      setError(
+        err instanceof TypeError
+          ? "No hay conexión con el servidor. Comprueba la red y vuelve a intentarlo."
+          : `No se ha podido generar: ${(err as Error).message}`,
+      );
       avisar("No se ha podido generar la descarga.", "error");
     } finally {
       setEnCurso(null);
