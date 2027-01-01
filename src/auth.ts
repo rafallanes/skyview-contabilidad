@@ -23,8 +23,20 @@ export function permitido(email: string | null | undefined) {
   return e.endsWith(`@${DOMINIO}`) || lista(process.env.AUTH_ALLOWED_EMAILS).includes(e);
 }
 
+function soloDominio() {
+  const usuarios = lista(process.env.AUTH_USUARIOS);
+  return usuarios.every((e) => e.endsWith(`@${DOMINIO}`)) && lista(process.env.AUTH_ALLOWED_EMAILS).length === 0;
+}
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  providers: [Google({ authorization: { params: { hd: DOMINIO, prompt: "select_account" } } })],
+  providers: [
+    Google({
+      authorization: {
+        // hd limita el selector de Google a cuentas de skyview.es: solo se pone si no hay usuarios de fuera.
+        params: soloDominio() ? { hd: DOMINIO, prompt: "select_account" } : { prompt: "select_account" },
+      },
+    }),
+  ],
   pages: { signIn: "/login", error: "/login" },
   // Una semana: quien sale de la lista pierde el acceso en la siguiente petición (ver authorized).
   session: { maxAge: 7 * 24 * 60 * 60 },
