@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { auth, signOut } from "@/auth";
+import { BotonEnvio } from "./BotonEnvio";
 
 const ENLACES = [
   ["/", "Inicio"],
@@ -31,7 +32,7 @@ export async function Nav() {
             await signOut({ redirectTo: "/login" });
           }}
         >
-          <button className="text-[12px] text-white/64 hover:text-white">{session.user.email} · Salir</button>
+          <BotonEnvio enCurso="Saliendo…" className="text-[12px] text-white/64 hover:text-white">{session.user.email} · Salir</BotonEnvio>
         </form>
       </div>
     </nav>

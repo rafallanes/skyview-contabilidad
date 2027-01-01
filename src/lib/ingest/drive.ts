@@ -5,7 +5,18 @@ import { drive } from "../google";
 import { extraerFactura } from "../extraccion";
 import { registrarExtraida, type Db } from "../repositorio";
 
+/** Una línea del registro que ve el usuario mientras se procesa. */
+export type ItemIngesta = {
+  /** Id del archivo de Drive o del correo, para poder saltarlo en la siguiente tanda. */
+  id?: string;
+  origen: "correo" | "drive";
+  nombre: string;
+  resultado: "nueva" | "a revisar" | "repetida" | "no es factura" | "error";
+  detalle?: string;
+};
+
 export type ResumenIngesta = {
+  items: ItemIngesta[];
   revisados: number;
   creadas: number;
   duplicadas: number;
@@ -88,6 +99,7 @@ async function leerUno(db: Db, f: Pdf, r: ResumenIngesta) {
   const previa = await facturaConMismoPdf(db, sha);
   if (previa) {
     r.duplicadas++;
+    r.items.push({ origen: "drive", nombre: f.nombre, resultado: "repetida" });
     await db
       .insert(archivosDrive)
       .values({ ...fila, estado: "duplicado", facturaId: previa })
@@ -97,6 +109,12 @@ async function leerUno(db: Db, f: Pdf, r: ResumenIngesta) {
   const x = await extraerFactura(pdf, f.nombre);
   if (!x.es_factura) {
     r.noFactura++;
+    r.items.push({
+      origen: "drive",
+      nombre: f.nombre,
+      resultado: "no es factura",
+      detalle: x.dudas || undefined,
+    });
     await db
       .insert(archivosDrive)
       .values({ ...fila, estado: "no_factura", detalle: x.dudas })
@@ -111,6 +129,19 @@ async function leerUno(db: Db, f: Pdf, r: ResumenIngesta) {
   if (out.estado === "creada") r.creadas++;
   if (out.estado === "duplicada") r.duplicadas++;
   if (out.estado === "ajena") r.errores.push(`${f.nombre}: ${out.motivo}`);
+  r.items.push({
+    origen: "drive",
+    nombre: f.nombre,
+    resultado:
+      out.estado === "creada"
+        ? out.revisar
+          ? "a revisar"
+          : "nueva"
+        : out.estado === "duplicada"
+          ? "repetida"
+          : "error",
+    detalle: out.estado === "ajena" ? out.motivo : undefined,
+  });
   await db
     .insert(archivosDrive)
     .values({
@@ -134,9 +165,12 @@ async function leerUno(db: Db, f: Pdf, r: ResumenIngesta) {
 export async function ingestarDrive(
   db: Db,
   hasta = Date.now() + PRESUPUESTO_MS,
+  maxItems = Infinity,
+  saltar: string[] = [],
 ): Promise<ResumenIngesta> {
-  const cola = await pdfsPendientes(db);
+  const cola = (await pdfsPendientes(db)).filter((f) => !saltar.includes(f.id));
   const r: ResumenIngesta = {
+    items: [],
     revisados: 0,
     creadas: 0,
     duplicadas: 0,
@@ -147,7 +181,7 @@ export async function ingestarDrive(
   const trabajador = async () => {
     for (let f = cola.shift(); f; f = cola.shift()) {
       // Cada lectura tarda hasta ~60 s: no se empieza una que no vaya a terminar.
-      if (Date.now() > hasta - 60_000) {
+      if (r.revisados >= maxItems || Date.now() > hasta - 60_000) {
         cola.unshift(f);
         return;
       }
@@ -157,6 +191,13 @@ export async function ingestarDrive(
       } catch (e) {
         // No se marca como visto: se reintenta en la siguiente pasada.
         r.errores.push(`${f.nombre}: ${(e as Error).message}`);
+        r.items.push({
+          id: f.id,
+          origen: "drive",
+          nombre: f.nombre,
+          resultado: "error",
+          detalle: (e as Error).message.slice(0, 200),
+        });
       }
     }
   };

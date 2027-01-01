@@ -7,6 +7,16 @@ export function trimestreActual(hoy = new Date()) {
   return { anio: hoy.getFullYear(), t: Math.floor(hoy.getMonth() / 3) + 1 };
 }
 
+/**
+ * El trimestre que toca mirar: durante el primer mes de cada trimestre, el anterior
+ * (el que se declara ese mes); el resto del tiempo, el actual.
+ */
+export function trimestreADeclarar(hoy = new Date()) {
+  const { anio, t } = trimestreActual(hoy);
+  if (hoy.getMonth() % 3 !== 0) return { anio, t };
+  return t === 1 ? { anio: anio - 1, t: 4 } : { anio, t: t - 1 };
+}
+
 export async function listarFacturas(f: { dir?: string; soc?: string; anio?: number; t?: number; revisar?: boolean; gestoria?: boolean }) {
   const c: SQL[] = [];
   if (f.dir === "emitida" || f.dir === "recibida") c.push(eq(facturas.direccion, f.dir));

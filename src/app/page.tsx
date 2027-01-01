@@ -1,5 +1,8 @@
 import Link from "next/link";
-import { listarFacturas, trimestreActual, anomaliasPendientes } from "@/lib/consultas";
+import Form from "next/form";
+import { BotonEnvio } from "@/components/BotonEnvio";
+import { EnlaceDescarga } from "@/components/EnlaceDescarga";
+import { listarFacturas, trimestreADeclarar, anomaliasPendientes } from "@/lib/consultas";
 import { resumir } from "@/lib/resumen";
 import { SOCIEDADES } from "@/lib/sociedades";
 import { Cabecera, Importe } from "@/components/ui";
@@ -10,7 +13,7 @@ const TIPOS_ANOMALIA = { duplicado: "Duplicado", numeracion: "Numeración", nif:
 
 export default async function Inicio({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const sp = await searchParams;
-  const actual = trimestreActual();
+  const actual = trimestreADeclarar();
   const anio = Number(sp.anio) || actual.anio;
   const t = Number(sp.t) || actual.t;
   const [fs, anom] = await Promise.all([listarFacturas({ anio, t }), anomaliasPendientes()]);
@@ -20,13 +23,13 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<R
   return (
     <>
       <Cabecera eyebrow={`${t}T ${anio}`} titulo="Situación del trimestre.">
-        <form className="flex gap-2">
+        <Form action="/" className="flex gap-2">
           <select name="t" defaultValue={t} className="sv-input">
             {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}T</option>)}
           </select>
           <input name="anio" defaultValue={anio} className="sv-input w-24" inputMode="numeric" />
-          <button className="sv-btn sv-btn-secondary">Ver</button>
-        </form>
+          <BotonEnvio enCurso="Cargando…" className="sv-btn sv-btn-secondary">Ver</BotonEnvio>
+        </Form>
       </Cabecera>
 
       {revisar > 0 && (
@@ -54,7 +57,7 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<R
             <div className="mt-5 flex gap-4 text-[13px]">
               <Link className="sv-link" href={`/facturas?dir=emitida&soc=${s.id}&anio=${anio}&t=${t}`}>Emitidas</Link>
               <Link className="sv-link" href={`/facturas?dir=recibida&soc=${s.id}&anio=${anio}&t=${t}`}>Recibidas</Link>
-              <a className="sv-link" href={`/api/exportar?soc=${s.id}&anio=${anio}&t=${t}`}>Excel del trimestre</a>
+              <EnlaceDescarga url={`/api/exportar?soc=${s.id}&anio=${anio}&t=${t}`}>Excel del trimestre</EnlaceDescarga>
             </div>
           </section>
         ))}

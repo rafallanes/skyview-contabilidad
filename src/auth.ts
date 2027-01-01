@@ -6,7 +6,7 @@ const DOMINIO = "skyview.es";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [Google({ authorization: { params: { hd: DOMINIO, prompt: "select_account" } } })],
-  pages: { signIn: "/login" },
+  pages: { signIn: "/login", error: "/login" },
   callbacks: {
     signIn({ profile }) {
       const email = profile?.email?.toLowerCase() ?? "";

@@ -1,53 +1,14 @@
-import { revalidatePath } from "next/cache";
-import { asc, eq, inArray } from "drizzle-orm";
+import { asc, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { comentarios, facturas, type Comentario, type Factura } from "@/db/schema";
-import { auth } from "@/auth";
+import { comentarios, type Comentario, type Factura } from "@/db/schema";
 import { listarFacturas } from "@/lib/consultas";
 import { Cabecera, Importe, Vacio, nombreSociedad } from "@/components/ui";
-import { BotonDescartar } from "@/components/BotonDescartar";
+import { FormRevision } from "./FormRevision";
 import { urlDrive } from "@/lib/google";
 
 export const dynamic = "force-dynamic";
 
 type Accion = Comentario["accion"];
-
-/** Registra la decisión (y el comentario, si lo hay) con autor y fecha. */
-async function registrar(form: FormData, accion: Accion, cambios: Partial<Factura>, exigirTexto = false) {
-  const id = Number(form.get("id"));
-  if (!Number.isInteger(id)) return;
-  const texto = String(form.get("comentario") ?? "").trim() || null;
-  if (exigirTexto && !texto) return;
-  if (accion === "comentario" && !texto) return;
-  const autor = (await auth())?.user?.email ?? "desconocido";
-  await db().transaction(async (tx) => {
-    if (Object.keys(cambios).length) await tx.update(facturas).set(cambios).where(eq(facturas.id, id));
-    await tx.insert(comentarios).values({ facturaId: id, autor, accion, texto });
-  });
-  revalidatePath("/revisar");
-  revalidatePath("/");
-}
-
-async function confirmar(form: FormData) {
-  "use server";
-  await registrar(form, "confirmada", { revisar: false });
-}
-async function paraGestoria(form: FormData) {
-  "use server";
-  await registrar(form, "gestoria", { revisar: false, gestoria: true });
-}
-async function resueltaGestoria(form: FormData) {
-  "use server";
-  await registrar(form, "resuelta_gestoria", { gestoria: false });
-}
-async function comentar(form: FormData) {
-  "use server";
-  await registrar(form, "comentario", {});
-}
-async function descartar(form: FormData) {
-  "use server";
-  await registrar(form, "descartada", { revisar: false, gestoria: false, estadoPago: "anulada" }, true);
-}
 
 const ETIQUETA: Record<Accion, string> = {
   comentario: "Comentario",
@@ -105,32 +66,7 @@ function Tarjeta({ f, cs, modo }: { f: Factura; cs: Comentario[]; modo: "revisar
           </p>
         </div>
       </div>
-      <form className="mt-4 grid gap-3">
-        <input type="hidden" name="id" value={f.id} />
-        <textarea
-          name="comentario"
-          rows={2}
-          placeholder={modo === "revisar" ? "Comentario para la gestoría o motivo (opcional; obligatorio para descartar)" : "Respuesta o nota de la gestoría"}
-          className="sv-input h-auto py-2"
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          {f.driveFileId && (
-            <a className="sv-btn sv-btn-secondary" href={urlDrive(f.driveFileId)} target="_blank" rel="noreferrer">Ver PDF</a>
-          )}
-          {modo === "revisar" ? (
-            <>
-              <button formAction={confirmar} className="sv-btn sv-btn-primary">Confirmar</button>
-              <button formAction={paraGestoria} className="sv-btn sv-btn-secondary">Para la gestoría</button>
-            </>
-          ) : (
-            <>
-              <button formAction={resueltaGestoria} className="sv-btn sv-btn-primary">Resuelta</button>
-              <button formAction={comentar} className="sv-btn sv-btn-secondary">Añadir comentario</button>
-            </>
-          )}
-          <BotonDescartar action={descartar} />
-        </div>
-      </form>
+      <FormRevision id={f.id} numero={f.numero} modo={modo} urlPdf={f.driveFileId ? urlDrive(f.driveFileId) : null} />
     </li>
   );
 }

@@ -5,7 +5,12 @@ import { buzon, archivosDrive, facturas } from "@/db/schema";
 import { gmail, drive } from "../google";
 import { extraerFactura } from "../extraccion";
 import { aFactura, registrar, type Db } from "../repositorio";
-import { carpetaRecibidas, facturaConMismoPdf, shaDe } from "./drive";
+import {
+  carpetaRecibidas,
+  facturaConMismoPdf,
+  shaDe,
+  type ItemIngesta,
+} from "./drive";
 
 export const ETIQUETA_FACTURAS = "buzon/facturas";
 export const ETIQUETA_PROCESADO = "buzon/procesado";
@@ -61,6 +66,7 @@ export async function ingestarBuzonFacturas(
   db: Db,
   limite = 10,
   hasta = Date.now() + 120_000,
+  saltar: string[] = [],
 ) {
   const g = gmail();
   const d = drive();
@@ -70,7 +76,7 @@ export async function ingestarBuzonFacturas(
     userId: "me",
     labelIds: [etiqueta],
     q: `-label:${ETIQUETA_PROCESADO.replace("/", "-")}`,
-    maxResults: limite,
+    maxResults: limite + saltar.length,
   });
   const resumen = {
     correos: 0,
@@ -78,9 +84,12 @@ export async function ingestarBuzonFacturas(
     duplicadas: 0,
     noFactura: 0,
     errores: [] as string[],
+    items: [] as ItemIngesta[],
   };
 
-  for (const ref of data.messages ?? []) {
+  for (const ref of (data.messages ?? [])
+    .filter((m) => !m.id || !saltar.includes(m.id))
+    .slice(0, limite)) {
     if (!ref.id) continue;
     if (Date.now() > hasta) break;
     const [ya] = await db
@@ -112,13 +121,17 @@ export async function ingestarBuzonFacturas(
       const pdfs = adjuntosPdf(m.payload);
       if (pdfs.length === 0) {
         resumen.noFactura++;
-        await db
-          .insert(buzon)
-          .values({
-            ...base,
-            estado: "no_factura",
-            detalle: "El correo no trae ningún PDF.",
-          });
+        resumen.items.push({
+          origen: "correo",
+          nombre: base.asunto ?? "(sin asunto)",
+          resultado: "no es factura",
+          detalle: "El correo no trae ningún PDF.",
+        });
+        await db.insert(buzon).values({
+          ...base,
+          estado: "no_factura",
+          detalle: "El correo no trae ningún PDF.",
+        });
       } else {
         const ids: number[] = [];
         const notas: string[] = [];
@@ -207,14 +220,25 @@ export async function ingestarBuzonFacturas(
           }
         }
         if (estado === "no_factura") resumen.noFactura++;
-        await db
-          .insert(buzon)
-          .values({
-            ...base,
-            estado,
-            facturaIds: ids,
-            detalle: notas.join(" ") || null,
-          });
+        resumen.items.push({
+          origen: "correo",
+          nombre: base.asunto ?? "(sin asunto)",
+          resultado:
+            estado === "procesado"
+              ? "nueva"
+              : estado === "duplicado"
+                ? "repetida"
+                : estado === "no_factura"
+                  ? "no es factura"
+                  : "error",
+          detalle: notas.join(" ") || undefined,
+        });
+        await db.insert(buzon).values({
+          ...base,
+          estado,
+          facturaIds: ids,
+          detalle: notas.join(" ") || null,
+        });
       }
       await g.users.messages.modify({
         userId: "me",
@@ -224,6 +248,13 @@ export async function ingestarBuzonFacturas(
     } catch (e) {
       // Sin etiqueta de procesado: se reintenta en la siguiente ejecución.
       resumen.errores.push(`${base.asunto ?? ref.id}: ${(e as Error).message}`);
+      resumen.items.push({
+        id: ref.id,
+        origen: "correo",
+        nombre: base.asunto ?? ref.id,
+        resultado: "error",
+        detalle: (e as Error).message.slice(0, 200),
+      });
     }
   }
   return resumen;
