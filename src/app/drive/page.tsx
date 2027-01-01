@@ -7,7 +7,7 @@ import {
 } from "@/db/schema";
 import type { Db } from "@/lib/repositorio";
 import { urlDrive } from "@/lib/google";
-import { fechaHora } from "@/lib/importes";
+import { fechaHora, hoyMadrid } from "@/lib/importes";
 import {
   saludAutomatizaciones,
   ultimaEjecucion,
@@ -38,6 +38,7 @@ export default async function PaginaDrive() {
     d.select().from(carpetasDrive),
     d.select().from(indicesDrive),
   ]);
+  const anioActual = hoyMadrid().anio;
   const id = (clave: string) =>
     carpetas.find((c) => c.clave === clave)?.driveId;
   const incidencias = orden?.incidencias ?? [];
@@ -146,7 +147,7 @@ export default async function PaginaDrive() {
             <thead>
               <tr>
                 <th>Sociedad</th>
-                <th>Desde 2027</th>
+                <th>{anioActual}</th>
                 <th>Entrada</th>
                 <th>Cierre 2026</th>
                 <th>Índices</th>
@@ -154,7 +155,7 @@ export default async function PaginaDrive() {
             </thead>
             <tbody>
               {SOCIEDADES.map((s) => {
-                const raiz = id(s.id);
+                const raiz = id(`${s.id}:${anioActual}`);
                 const entrada = id(`${s.id}:entrada`);
                 const ind = indices
                   .filter((i) => i.clave.startsWith(`${s.id}:`))

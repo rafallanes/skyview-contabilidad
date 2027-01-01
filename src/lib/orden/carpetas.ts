@@ -6,9 +6,10 @@ import type { Db } from "../repositorio";
 export const CARPETA = "application/vnd.google-apps.folder";
 /** Carpeta raíz de la estructura nueva, en «Mi unidad». */
 export const RAIZ = "Contabilidad SkyView";
+/** Carpeta de entrada, fuera de los años: dentro, una por sociedad. */
 export const ENTRADA = "Entrada (deja aquí las facturas)";
 /**
- * Desde este año todo va a Contabilidad SkyView / Sociedad / Año / Trimestre. Lo anterior se
+ * Desde este año todo va a Contabilidad SkyView / Año / Sociedad / Trimestre. Lo anterior se
  * queda en las carpetas del cierre de 2026 (las de la sociedad), con subcarpetas por trimestre,
  * para no mover nada mientras la gestoría trabaja en ellas.
  */
@@ -109,17 +110,22 @@ export class Carpetas {
   raiz() {
     return this.una("raiz", RAIZ, async () => "root");
   }
-  sociedad(s: Sociedad) {
-    return this.una(s.id, s.nombre, () => this.raiz());
+  /** Año dentro de la raíz, y la sociedad dentro del año: dentro de un ejercicio se pasa de una a otra sin subir niveles. */
+  private anio(anio: number) {
+    return this.una(`anio:${anio}`, String(anio), () => this.raiz());
+  }
+  sociedadEnAnio(s: Sociedad, anio: number) {
+    return this.una(`${s.id}:${anio}`, s.nombre, () => this.anio(anio));
   }
   entrada(s: Sociedad) {
-    return this.una(`${s.id}:entrada`, ENTRADA, () => this.sociedad(s));
-  }
-  private anio(s: Sociedad, anio: number) {
-    return this.una(`${s.id}:${anio}`, String(anio), () => this.sociedad(s));
+    return this.una(`${s.id}:entrada`, s.nombre, () =>
+      this.una("entrada", ENTRADA, () => this.raiz()),
+    );
   }
   private trimestre(s: Sociedad, anio: number, t: number) {
-    return this.una(`${s.id}:${anio}:${t}`, `${t}T`, () => this.anio(s, anio));
+    return this.una(`${s.id}:${anio}:${t}`, `${t}T`, () =>
+      this.sociedadEnAnio(s, anio),
+    );
   }
 
   /** Carpeta de la sociedad en el cierre de 2026: la que contiene «02 Emitidas». */
@@ -167,11 +173,11 @@ export class Carpetas {
       );
     if (tipo === "descartada")
       return this.una(`${s.id}:${anio}:desc`, "Descartadas", () =>
-        this.anio(s, anio),
+        this.sociedadEnAnio(s, anio),
       );
     if (tipo === "no_contable")
       return this.una(`${s.id}:${anio}:nc`, "No contables", () =>
-        this.anio(s, anio),
+        this.sociedadEnAnio(s, anio),
       );
     return this.trimestre(s, anio, t);
   }
