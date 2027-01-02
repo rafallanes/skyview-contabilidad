@@ -48,7 +48,7 @@ export function FormImportar({ sociedades }: { sociedades: Soc[] }) {
       </label>
 
       <div className="grid gap-1">
-        <span className="sv-eyebrow">Archivo CSV</span>
+        <span className="sv-eyebrow">Archivo</span>
         <label
           onDragOver={(e) => {
             e.preventDefault();
@@ -72,7 +72,7 @@ export function FormImportar({ sociedades }: { sociedades: Soc[] }) {
             ref={input}
             type="file"
             name="csv"
-            accept=".csv,text/csv"
+            accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             className="sr-only"
             onChange={(e) => setArchivo(e.target.files?.[0] ?? null)}
           />
@@ -103,9 +103,11 @@ export function FormImportar({ sociedades }: { sociedades: Soc[] }) {
                 aria-hidden
               />
               <span>
-                Arrastra aquí el CSV o <span className="sv-link">elígelo</span>
+                Arrastra aquí el archivo o{" "}
+                <span className="sv-link">elígelo</span>
                 <span className="block text-[13px] text-fg-secondary">
-                  Separado por punto y coma.
+                  CSV de Facturel separado por punto y coma, o el Excel de
+                  ingresos de Holded (va siempre al autónomo).
                 </span>
               </span>
             </>
@@ -136,7 +138,8 @@ export function FormImportar({ sociedades }: { sociedades: Soc[] }) {
             <>
               <p className="flex items-center gap-2 font-medium">
                 <FileText size={16} strokeWidth={1.5} aria-hidden />{" "}
-                {estado.archivo} importado.
+                {estado.archivo} importado
+                {estado.holded ? " en Rafael Llanes Ontiveros (autónomo)" : ""}.
               </p>
               <p className="mt-1 text-fg-secondary">
                 <span className="sv-num text-onyx">{estado.creadas}</span>{" "}
@@ -149,6 +152,14 @@ export function FormImportar({ sociedades }: { sociedades: Soc[] }) {
                   {estado.errores.length}
                 </span>{" "}
                 con error.{" "}
+                {estado.anteriores > 0 && (
+                  <>
+                    <span className="sv-num text-onyx">
+                      {estado.anteriores}
+                    </span>{" "}
+                    anteriores a 2026 no se importan.{" "}
+                  </>
+                )}
                 <a href="/revisar" className="sv-link">
                   Ver las que hay que revisar
                 </a>

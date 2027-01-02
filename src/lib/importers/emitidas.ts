@@ -68,7 +68,7 @@ export function filaAFactura(
 const OBLIGATORIAS = ["numero", "fecha", "cliente", "base", "total"];
 
 /** Campos que Facturel puede corregir después de la primera importación. */
-const CAMPOS = [
+export const CAMPOS = [
   "fecha",
   "terceroNombre",
   "concepto",
@@ -90,12 +90,6 @@ export async function importarEmitidasCsv(
   csv: string,
   sociedadId: string,
 ) {
-  const res = {
-    creadas: 0,
-    duplicadas: 0,
-    actualizadas: 0,
-    errores: [] as string[],
-  };
   const filas = parseCsv(csv);
   const faltan = filas.length
     ? OBLIGATORIAS.filter((k) => !(k in filas[0]))
@@ -104,21 +98,53 @@ export async function importarEmitidasCsv(
     throw new Error(
       `Al CSV le faltan columnas (${faltan.join(", ")}). Comprueba que está separado por punto y coma.`,
     );
+  return importarFilas(
+    db,
+    filas,
+    (r) => filaAFactura(r, sociedadId),
+    sociedadId,
+  );
+}
+
+/**
+ * Guarda las filas sin duplicar. Si una factura ya estaba y vino del mismo facturador,
+ * se actualiza con lo que haya cambiado allí (importes, fecha, cobro…): si no, la app se
+ * queda con la primera versión y deja de cuadrar con el facturador.
+ */
+export async function importarFilas<
+  T extends { numero?: unknown; Num?: unknown },
+>(
+  db: Db,
+  filas: T[],
+  convertir: (r: T) => NuevaFactura | null,
+  sociedadId: string,
+  campos: readonly (keyof NuevaFactura &
+    keyof typeof facturas.$inferSelect)[] = CAMPOS,
+) {
+  const res = {
+    creadas: 0,
+    duplicadas: 0,
+    actualizadas: 0,
+    anteriores: 0,
+    errores: [] as string[],
+  };
   for (const r of filas) {
     try {
-      const nueva = filaAFactura(r, sociedadId);
+      const nueva = convertir(r);
+      if (!nueva) {
+        res.anteriores++;
+        continue;
+      }
       const out = await registrar(db, nueva);
       if (out.estado === "creada") res.creadas++;
       else if (out.estado === "duplicada") {
-        // Si la factura cambió en Facturel (importes, fecha…), se actualiza aquí: si no, la app
-        // se queda con la primera versión y deja de cuadrar con el facturador.
         const [vieja] = await db
           .select()
           .from(facturas)
           .where(eq(facturas.id, out.id));
         const cambios =
-          vieja?.origen === "facturel"
-            ? CAMPOS.filter((k) => norm(k, vieja[k]) !== norm(k, nueva[k]))
+          vieja?.origen === nueva.origen
+            ? campos.filter((k) => norm(k, vieja[k]) !== norm(k, nueva[k]))
             : [];
         if (cambios.length) {
           await db
@@ -129,7 +155,9 @@ export async function importarEmitidasCsv(
         } else res.duplicadas++;
       }
     } catch (e) {
-      res.errores.push(`${r.numero ?? "(sin número)"}: ${mensajeFila(e)}`);
+      res.errores.push(
+        `${String(r.numero ?? r.Num ?? "") || "(sin número)"}: ${mensajeFila(e)}`,
+      );
     }
   }
   await recalcularAnomalias(db, sociedadId);
