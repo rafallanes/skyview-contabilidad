@@ -15,7 +15,7 @@ export function EnlaceDescarga({
   const [enCurso, setEnCurso] = useState(false);
   return (
     <button
-      className="sv-link disabled:cursor-wait disabled:no-underline disabled:opacity-60"
+      className="sv-link inline-flex min-h-6 items-center disabled:cursor-wait disabled:no-underline disabled:opacity-60"
       disabled={enCurso}
       onClick={async () => {
         setEnCurso(true);

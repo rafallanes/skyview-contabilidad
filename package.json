@@ -11,7 +11,7 @@
     "db:generate": "drizzle-kit generate",
     "db:setup": "tsx scripts/seed.mts",
     "vercel-build": "npm run db:setup && next build",
-    "e2e": "node e2e/flujos.mjs"
+    "e2e": "node e2e/flujos.mjs && node e2e/rutas.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

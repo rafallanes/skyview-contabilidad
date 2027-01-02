@@ -51,7 +51,7 @@ export async function Nav() {
         >
           <BotonEnvio
             enCurso="Saliendo…"
-            className={`text-[12px] text-white/64 hover:text-white ${FOCO}`}
+            className={`inline-flex min-h-6 items-center text-[12px] text-white/64 hover:text-white ${FOCO}`}
           >
             <span className="hidden lg:inline">{session.user.email} · </span>
             Salir
