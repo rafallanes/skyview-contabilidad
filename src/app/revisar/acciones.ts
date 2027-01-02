@@ -46,25 +46,35 @@ export async function decidir(
     return { ok: false, error: (e as Error).message };
   }
   try {
-    const existe = await db().transaction(async (tx) => {
+    const problema = await db().transaction(async (tx) => {
       const [f] = await tx
-        .select({ id: facturas.id })
+        .select({
+          revisar: facturas.revisar,
+          gestoria: facturas.gestoria,
+          estadoPago: facturas.estadoPago,
+        })
         .from(facturas)
-        .where(eq(facturas.id, id));
-      if (!f) return false;
+        .where(eq(facturas.id, id))
+        .for("update");
+      if (!f) return "Esa factura ya no existe. Recarga la página.";
+      // Otra pestaña (u otra persona) pudo decidir antes: no se pisa su decisión.
+      if (f.estadoPago === "anulada" && accion !== "comentario")
+        return "Esta factura ya está descartada, quizá desde otra pestaña. Recarga la página.";
+      if (
+        (accion === "confirmada" && !f.revisar) ||
+        (accion === "gestoria" && f.gestoria) ||
+        (accion === "resuelta_gestoria" && !f.gestoria)
+      )
+        return "Esta factura ya se ha revisado, quizá desde otra pestaña. Recarga la página.";
       const cambios = CAMBIOS[accion];
       if (Object.keys(cambios).length)
         await tx.update(facturas).set(cambios).where(eq(facturas.id, id));
       await tx
         .insert(comentarios)
         .values({ facturaId: id, autor, accion, texto });
-      return true;
+      return null;
     });
-    if (!existe)
-      return {
-        ok: false,
-        error: "Esa factura ya no existe. Recarga la página.",
-      };
+    if (problema) return { ok: false, error: problema };
   } catch (e) {
     console.error(e);
     return {
@@ -73,8 +83,13 @@ export async function decidir(
     };
   }
   // Una factura descartada sale de su trimestre y va a «Descartadas» en Drive.
+  // Ya está guardada: si Google falla, lo recoge la próxima pasada del orden.
   if (accion === "descartada")
-    await ordenarUna(db() as unknown as Db, drive(), id);
+    try {
+      await ordenarUna(db() as unknown as Db, drive(), id);
+    } catch (e) {
+      console.error("ordenarUna", id, e);
+    }
   revalidatePath("/revisar");
   revalidatePath("/");
   return { ok: true };
