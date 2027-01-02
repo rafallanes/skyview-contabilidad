@@ -1,4 +1,4 @@
-import { aCentimos, fechaISO } from "../importes";
+import { aCentimos, fechaISO, textoLimpio } from "../importes";
 import { normalizarNif, cuadra } from "../reglas";
 import { registrar, recalcularAnomalias, type Db } from "../repositorio";
 import { eq } from "drizzle-orm";
@@ -14,6 +14,7 @@ export function filaAFactura(
   r: Record<string, string>,
   sociedadId: string,
 ): NuevaFactura {
+  if (!r.numero?.trim()) throw new Error("Fila sin número de factura.");
   const tipoTexto = (r.tipo_iva || "0")
     .replace("%", "")
     .replace(",", ".")
@@ -50,8 +51,8 @@ export function filaAFactura(
     numero: r.numero,
     fecha: fechaISO(r.fecha),
     terceroNif: normalizarNif(r.nif_cliente),
-    terceroNombre: r.cliente,
-    concepto: r.concepto || null,
+    terceroNombre: textoLimpio(r.cliente),
+    concepto: r.concepto ? textoLimpio(r.concepto) : null,
     ...importes,
     tipoIva: tipoIva === null ? null : String(tipoIva),
     rectificaA: r.rectifica_a?.split(" ")[0] || null,
@@ -62,6 +63,9 @@ export function filaAFactura(
     notas: dudas.join(" ") || null,
   };
 }
+
+/** Columnas sin las que una fila no se puede leer. */
+const OBLIGATORIAS = ["numero", "fecha", "cliente", "base", "total"];
 
 /** Campos que Facturel puede corregir después de la primera importación. */
 const CAMPOS = [
@@ -92,7 +96,15 @@ export async function importarEmitidasCsv(
     actualizadas: 0,
     errores: [] as string[],
   };
-  for (const r of parseCsv(csv)) {
+  const filas = parseCsv(csv);
+  const faltan = filas.length
+    ? OBLIGATORIAS.filter((k) => !(k in filas[0]))
+    : [];
+  if (faltan.length)
+    throw new Error(
+      `Al CSV le faltan columnas (${faltan.join(", ")}). Comprueba que está separado por punto y coma.`,
+    );
+  for (const r of filas) {
     try {
       const nueva = filaAFactura(r, sociedadId);
       const out = await registrar(db, nueva);

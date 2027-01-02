@@ -3,7 +3,7 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "@/db/schema";
 import { facturas, anomalias, sociedades } from "@/db/schema";
 import type { FacturaExtraida } from "./extraccion";
-import { aCentimos } from "./importes";
+import { aCentimos, textoLimpio } from "./importes";
 import { SOCIEDADES } from "./sociedades";
 import {
   normalizarNif,
@@ -77,9 +77,11 @@ export function aFactura(
     );
   const pais = ((recibida ? x.emisor_pais : "ES") || "ES").trim().toUpperCase();
   const dudas: string[] = [];
-  if (x.dudas) dudas.push(x.dudas);
+  if (x.dudas) dudas.push(textoLimpio(x.dudas));
+  if (emisor && receptor && emisor.id === receptor.id)
+    dudas.push("El emisor y el receptor son la misma sociedad.");
   // Sin número, dos facturas distintas del mismo proveedor se tomarían por duplicadas.
-  let numero = x.numero.trim();
+  let numero = textoLimpio(x.numero).trim();
   if (!numero || /^[?\-–.\s]+$/.test(numero)) {
     numero = `SIN-NUMERO-${(meta.pdfSha256 ?? crypto.randomUUID()).slice(0, 8)}`;
     dudas.push("No se ha podido leer el número de factura.");
@@ -103,20 +105,25 @@ export function aFactura(
     numero,
     fecha: x.fecha,
     terceroNif: normalizarNif(recibida ? x.emisor_nif : x.receptor_nif),
-    terceroNombre: (recibida ? x.emisor_nombre : x.receptor_nombre).trim(),
+    terceroNombre: textoLimpio(
+      recibida ? x.emisor_nombre : x.receptor_nombre,
+    ).trim(),
     terceroPais: pais,
-    concepto: x.concepto,
+    concepto: textoLimpio(x.concepto),
     ...importes,
     tipoIva: String(x.tipo_iva),
     moneda: x.moneda || "EUR",
     inversionSujetoPasivo:
       recibida && esInversionSujetoPasivo(pais, importes.cuotaIva),
-    rectificaA: x.rectifica_a || null,
+    rectificaA: textoLimpio(x.rectifica_a) || null,
     origen: meta.origen,
     driveFileId: meta.driveFileId,
     pdfSha256: meta.pdfSha256,
     confianza: x.confianza,
-    revisar: x.confianza < UMBRAL_CONFIANZA || dudas.length > 0,
+    // Una confianza fuera de 0–1 es una lectura rara: se revisa.
+    revisar:
+      !(x.confianza >= UMBRAL_CONFIANZA && x.confianza <= 1) ||
+      dudas.length > 0,
     notas: dudas.join(" ") || null,
   };
 }

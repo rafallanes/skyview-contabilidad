@@ -5,11 +5,18 @@ export function aCentimos(valor: number | string | null | undefined): number {
   if (typeof valor === "number") {
     if (!Number.isFinite(valor) || Math.abs(valor) >= 1e10)
       throw new Error(`Importe no válido: ${valor}`);
-    return Math.round(valor * 100);
+    return redondear(valor);
   }
   // Admite "1.234,56", "1234,56", "1234.56" y "-537,74 €"
   let s = valor.replace(/[€\s]/g, "");
-  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+  // Con los dos separadores, el último es el decimal: "1.234,56" (español) o "1,234.56" (inglés).
+  if (
+    s.includes(",") &&
+    s.includes(".") &&
+    s.lastIndexOf(".") > s.lastIndexOf(",")
+  )
+    s = s.replace(/,/g, "");
+  else if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
   // "1.500" o "12.345.678" sin decimales: los puntos son de miles, no decimales.
   else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
   // Solo cifras con signo y decimales: fuera "Infinity", "1e30", "0x10" o un "€" suelto.
@@ -17,7 +24,18 @@ export function aCentimos(valor: number | string | null | undefined): number {
     throw new Error(`Importe no válido: ${valor}`);
   const n = Number(s);
   if (Math.abs(n) >= 1e10) throw new Error(`Importe fuera de rango: ${valor}`);
-  return Math.round(n * 100);
+  return redondear(n);
+}
+
+/** Euros a céntimos redondeando el medio céntimo hacia fuera (1,005 → 1,01), sin el error del flotante. */
+function redondear(euros: number): number {
+  const c = Math.round(Math.abs(Number((euros * 100).toFixed(6))));
+  return euros < 0 ? -c : c;
+}
+
+/** Quita caracteres de control (nulos incluidos, que la base de datos rechaza); respeta saltos de línea y tabuladores. */
+export function textoLimpio(s: string): string {
+  return s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
 }
 
 const fmt = new Intl.NumberFormat("es-ES", {

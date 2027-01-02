@@ -25,6 +25,11 @@ export function parseCsv(texto: string, sep = ";"): Record<string, string>[] {
       fila = [];
     } else campo += c;
   }
+  // Una comilla sin cerrar se traga en un solo campo todo lo que sigue: mejor parar.
+  if (comillas)
+    throw new Error(
+      `Hay una comilla sin cerrar en la fila ${filas.length + 1} del CSV: revisa el archivo.`,
+    );
   fila.push(campo);
   if (fila.some((x) => x !== "")) filas.push(fila);
   const [cab, ...resto] = filas;

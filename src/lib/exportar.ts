@@ -232,7 +232,8 @@ export async function listaPdfs(
   t: number,
 ) {
   const fs = await facturasDelTrimestre(db, sociedadId, anio, t);
-  const limpio = (s: string) => s.replace(/[\\/:*?"<>|]+/g, "-").trim();
+  const limpio = (s: string) =>
+    s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "-").trim();
   return {
     pdfs: fs
       .filter((f) => f.driveFileId)
